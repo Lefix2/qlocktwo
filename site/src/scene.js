@@ -12,7 +12,7 @@ const RAD = Math.PI / 180;
 const FOV = 24;
 const WALL_END = 0.36;                                     // le mur s'arrete a droite de l'horloge, la piece continue
 const LIGHT = { x: -1.5, y: 1.15, z: 4.0, w: 0.55, h: 0.8 };  // fenetre derriere le visiteur : centre et demi-cotes
-const STRIP = { yaw0: -50, yaw1: 200, tan: 1.1 };          // cadrage de salon.webp (site/outils/decor.py)
+const STRIP = { yaw0: -150, yaw1: 100, tan: 1.1 };         // cadrage de salon.webp (site/outils/decor.py)
 const ROOM_ZOOM = 3;                                       // la photo est "reculee" : trois fois plus de piece dans le cadre
 
 // Meme courbe que l'arriere-plan (decor.py) : horloge et piece sortent du meme "appareil photo".
@@ -28,14 +28,15 @@ ShaderChunk.tonemapping_pars_fragment = ShaderChunk.tonemapping_pars_fragment.re
 // douce de la fenetre ont une formule exacte, sans carte d'ombre.
 const SHADE = /* glsl */`
 #define PLATES 7
-uniform vec4 uPlate[PLATES];    // z arriere, z avant, demi-cote, demi-cote du vide (cadre)
-uniform float uSolid[PLATES];   // 1 = opaque, 0 = sortie du champ
+uniform vec4 uPlate[PLATES];    // de la facade au mur : z arriere, z avant, demi-cote, demi-cote du vide (cadre)
+uniform float uSolid[PLATES];   // 1 = opaque, 0 = effacee
+uniform vec4 uRing;             // support mural, toujours contre le mur : centre en y, epaisseur, demi-cote, demi-cote du vide
 uniform vec4 uGrid;             // centre de la 1re lettre, pas en x et en y
 uniform vec4 uLit[29];          // 114 cellules, 4 par vecteur
 uniform vec3 uKey;
+uniform float uSheen;           // renfort des reflets
 uniform float uSpread;          // 0 = fermee, 1 = eclatee
-uniform float uEdge;            // teinte des chants du bois, bruns apres le laser
-varying vec3 vW, vN;
+centroid varying vec3 vW, vN;   // au bord d'une piece, valeur prise sur elle et non extrapolee au-dela
 varying float vCell;
 
 float lit(float id) {
@@ -52,15 +53,19 @@ float hides(vec2 p, float s, float g) {
   return (quarter(a.x, a.y) + quarter(a.x, b.y) + quarter(b.x, a.y) + quarter(b.x, b.y)) / 6.2831853;
 }
 float openSky(vec3 p, float side) {
-  float best = 9., s = 0., ring = 0.;
-  for (int k = 0; k < PLATES; k++) {
-    float g = side > 0. ? uPlate[k].x - p.z : p.z - uPlate[k].y;
-    if (k != CADRE && g > 2e-5 && g < best && uSolid[k] > .5) { best = g; s = uPlate[k].z; }
+  float left = 1., s = 0., d = 0., ring = 0.;
+  for (int k = 0; k < PLATES; k++) {                       // la plaque la plus proche d'abord ; la suivante compte des qu'elle s'efface
+    int j = side > 0. ? PLATES - 1 - k : k;
+    float g = side > 0. ? uPlate[j].x - p.z : p.z - uPlate[j].y, w = j == CADRE || g < 2e-5 ? 0. : left * uSolid[j];
+    s += w * uPlate[j].z;
+    d += w * g;
+    left -= w;
   }
   vec4 c = uPlate[CADRE];
   float g = side > 0. ? c.x - p.z : p.z - c.y;
   if (g > 2e-5) ring = uSolid[CADRE] * (hides(p.xy, c.z, g) - hides(p.xy, c.w, g));
-  return (s > 0. ? 1. - hides(p.xy, s, best) : 1.) * (1. - ring);
+  float w = 1. - left;
+  return (w > .001 ? 1. - w * hides(p.xy, s / w, d / w) : 1.) * (1. - ring);
 }
 float overlap(float c, float h, float s) { return max(min(c + h, s) - max(c - h, -s), 0.) / (2. * h); }
 float window(vec3 p) {
@@ -74,8 +79,14 @@ float window(vec3 p) {
     if (uPlate[k].w > 0.) cover -= overlap(c.x, h.x, uPlate[k].w) * overlap(c.y, h.y, uPlate[k].w);
     v *= 1. - uSolid[k] * cover;
   }
+#ifdef WALL
+  float t = uRing.y / LZ;
+  vec2 c = mix(p.xy, vec2(LX, LY), t) - vec2(0., uRing.x), h = vec2(LW, LH) * t;
+  v *= 1. - overlap(c.x, h.x, uRing.z) * overlap(c.y, h.y, uRing.z) + overlap(c.x, h.x, uRing.w) * overlap(c.y, h.y, uRing.w);
+#endif
   return v;
 }
+float nearFilm() { float g = (uPlate[FACADE].x - uPlate[FILM].y) / .0125; return 1. / (1. + g * g); }   // lumiere du film recue par la facade
 float wellView(float d, float r) { float q = max(d, 0.) / r; return (q * q + 2.) / sqrt(q * q + 4.) - q; }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -87,22 +98,24 @@ float noise(vec2 p) {
 
 const LIGHT_AND_SHADE = /* glsl */`
 {
-  float side = vN.z, ao;
-  vec3 from = vW;
-#ifdef WELLS
-  bool well = vCell < 200. && abs(side) < .5;
-  if (well) { from.z = uPlate[BLOC].y; side = 1.; }
-#endif
-  ao = openSky(from, side) * (side < 0. ? .55 : 1.);
-#ifdef WELLS
-  if (well) {
-    float r = vCell < 109.5 ? .0125 : .006;
-    ao = wellView(uPlate[BLOC].y - vW.z, r) * ao + wellView(vW.z - uPlate[BLOC].x, r) * openSky(vec3(vW.xy, uPlate[BLOC].x), -1.) * .5;
-  }
-#endif
+#ifdef WELLS                      // paroi d'un puits : la lumiere entre par ses deux bouts
+  float r = vCell < 109.5 ? .0125 : .006;
+  float ao = wellView(uPlate[BLOC].y - vW.z, r) * openSky(vec3(vW.xy, uPlate[BLOC].y), 1.)
+    + wellView(vW.z - uPlate[BLOC].x, r) * openSky(vec3(vW.xy, uPlate[BLOC].x), -1.) * .5;
+#else
+  float side = vN.z, ao = openSky(vW, side) * (side < 0. ? .55 : 1.);
   if (abs(side) < .5) ao = dot(vW.xy, vN.xy) > 0. ? .9 - .45 * exp(-vW.z / .02) : .4;
+#ifdef WALL
+  vec2 q = vW.xy - vec2(0., uRing.x);
+  ao *= 1. - hides(q, uRing.z, uRing.y) + hides(q, uRing.w, uRing.y);
+#endif
+#ifdef DIFFUSER                   // le film au fond des lettres : ce que leur trait laisse voir du ciel
+  float g = uPlate[FACADE].y - vW.z;
+  ao = max(ao, uSolid[FACADE] * SLOT / sqrt(SLOT * SLOT + g * g));
+#endif
+#endif
   reflectedLight.indirectDiffuse *= ao;
-  reflectedLight.indirectSpecular *= mix(ao, 1., .15);
+  reflectedLight.indirectSpecular *= mix(ao, 1., .15) * uSheen;
   vec3 toLight = vec3(LX, LY, LZ) - vW;
   float facing = dot(vN, normalize(toLight));
   if (facing > 0.) reflectedLight.directDiffuse += material.diffuseColor * uKey * facing * window(vW) * LZ * LZ / dot(toLight, toLight);
@@ -113,7 +126,7 @@ const V_COMMON = `#include <common>
 #ifdef CELLS
 attribute float _cell;
 #endif
-varying vec3 vW, vN;
+centroid varying vec3 vW, vN;
 varying float vCell;`;
 const V_BEGIN = `#include <begin_vertex>
 vW = (modelMatrix * vec4(position, 1.)).xyz;
@@ -127,24 +140,40 @@ vCell = 255.;
 // ---------------------------------------------------------------- matieres
 // `hook` corrige la teinte (diffuseColor), `glow` la lumiere emise (totalEmissiveRadiance, qui vaut `shine`
 // fois la couleur des LED). Deux matieres au meme code partagent le meme programme : a la premiere visite,
-// c'est la compilation des programmes qui fait attendre.
+// c'est la compilation des programmes qui fait attendre. MDF : bois brut, chants brunis par le laser.
 const MDF = /* glsl */`
   float cut = 1. - smoothstep(.5, .8, abs(vN.z));
   float fib = noise(vW.xy * 900.) * .5 + noise(vW.yx * vec2(260., 330.)) * .5;
-  diffuseColor.rgb *= mix(.93 + .14 * fib, uEdge, cut);`;
+  diffuseColor.rgb *= mix(.93 + .14 * fib, .42, cut);`;
 const WELL = /* glsl */`
   float r = vCell < 109.5 ? .0125 : .006, h = (vW.z - uPlate[BLOC].x) / r + .12, q = 1. + h * h;
-  totalEmissiveRadiance *= abs(vN.z) < .5 ? diffuseColor.rgb * lit(vCell) * (.5 + 9. * h / (q * q)) * mix(1., .55, uSpread) : vec3(0.);`;
+  totalEmissiveRadiance *= diffuseColor.rgb * lit(vCell) * (.3 + 5.5 * h / (q * q)) * mix(1., .55, uSpread);`;
 const LIT = 'totalEmissiveRadiance *= lit(vCell);';
+// Les lettres sont des trous : on voit le film au fond et, de cote, leur tranche. Elle s'assombrit en profondeur, et le
+// film l'eclaire tant que la facade est pres de lui.
+const RISE = '(vW.z - uPlate[FACADE].x) / (uPlate[FACADE].y - uPlate[FACADE].x)';
+const EDGE = `diffuseColor.rgb *= mix(.4, 1., ${RISE});`;
+const EDGE_LIT = `totalEmissiveRadiance *= lit(vCell) * nearFilm() * mix(.3, .05, ${RISE});`;
+// support mural : l'ombre au fond des allegements et du passage de cable
+const RECESS = /* glsl */`
+  float h = uRing.y - vW.z, x = abs(vW.x);
+  if (vN.z > .5 && h > 1e-4) {
+    vec2 d = x < RECESS ? vec2(NOTCH - x, NOTCH + x) : vec2(x - RECESS, uRing.w - x);
+    d = .5 + .5 * d / sqrt(d * d + h * h);
+    diffuseColor.rgb *= d.x * d.y;
+  }`;
+// turn, tilt : la partie du salon qui s'y reflete (degres) ; sheen : la photo ecrete les fenetres, bien plus vives en vrai.
 const LOOKS = {
-  acrylique: { color: 0x050505, rough: 0.05, env: 1, turn: 288 },     // turn : ce que la facade reflete du salon (degres)
-  lettres: { color: 0x5c5b59, rough: 0.9, shine: 5, glow: LIT },
-  film: { color: 0xe9e8e4, rough: 0.55, shine: 1.5, glow: /* glsl */`
+  pmma: { color: 0x050505, rough: 0.05, turn: 90 },
+  lettres: { color: 0x6a6966, rough: 0.9, hook: EDGE, shine: 5, glow: EDGE_LIT },
+  film: { color: 0xe9e8e4, rough: 0.55, diffuser: true, shine: 5, glow: /* glsl */`
     vec2 g = (vW.xy - uGrid.xy) / uGrid.zw, n = clamp(floor(g + .5), vec2(0.), vec2(10., 9.));
-    float d = length((g - n) * uGrid.zw);
-    totalEmissiveRadiance *= lit(n.y * 11. + n.x) * (1. - smoothstep(mix(.011, .003, uSpread), .0135, d));` },
-  mdf: { color: 0xb79d7d, rough: 0.85, wells: true, hook: MDF, edge: 0.42, shine: 1, glow: WELL },
-  chant: { color: 0xb79d7d, rough: 0.8, wells: true, hook: MDF, edge: 0.62, shine: 1, glow: WELL },
+    float d = length((g - n) * uGrid.zw), id = n.y * 11. + n.x, m = length(abs(vW.xy) - MINUTE) * 2.1;   // puits des minutes, 2,1 fois plus petits
+    if (m < .03) { d = m; id = vW.y > 0. ? 110. + step(0., vW.x) : 113. - step(0., vW.x); }
+    totalEmissiveRadiance *= lit(id) * mix(1., .3, uSpread) * (1. - smoothstep(mix(.011, .003, uSpread), .0135, d));` },
+  mdf: { color: 0xb79d7d, rough: 0.85, hook: MDF },
+  laque: { color: 0xefefed, rough: 0.1, turn: 35, tilt: 18, sheen: 4 },
+  puits: { color: 0xefefed, rough: 0.5, wells: true, shine: 1, glow: WELL },
   carte: { color: 0xffffff, rough: 0.32, board: true },
   led: { color: 0xf2f1ec, rough: 0.5 },
   fenetres: { color: 0xc9bf9a, rough: 0.3, shine: 14, glow: LIT },
@@ -152,13 +181,13 @@ const LOOKS = {
   nickel: { color: 0xc9c7c2, rough: 0.2, metal: 1 },
   laiton: { color: 0xb9bcc0, rough: 0.35, metal: 1 },
   noir: { color: 0x17181a, rough: 0.5 },
-  blanc: { color: 0xe6e5e1, rough: 0.6 },
+  blanc: { color: 0xe6e5e1, rough: 0.6, hook: RECESS },
 };
 
 export async function createScene(canvas, data, base) {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = CustomToneMapping;
-  renderer.toneMappingExposure = 0.6;
+  renderer.toneMappingExposure = 0.74;
   const scene = new Scene();
   const camera = new PerspectiveCamera(FOV, 1, 0.05, 30);
 
@@ -188,10 +217,11 @@ export async function createScene(canvas, data, base) {
 
   // -------------------------------------------------------------- valeurs partagees par les matieres
   const order = data.layers.map((l) => l.id);
-  const plates = data.layers.filter((l) => l.half);
+  const plates = data.layers.filter((l) => l.half && l.id !== 'support'), support = data.layers.find((l) => l.id === 'support');
   const U = {
     uPlate: { value: plates.map((l) => new Vector4(l.back, l.front, l.half, l.hole || 0)) },
     uSolid: { value: plates.map(() => 1) },
+    uRing: { value: new Vector4(support.y, support.front, support.half, support.hole) },
     uGrid: { value: new Vector4(data.cells[0][0], data.cells[0][1], data.cells[1][0] - data.cells[0][0], data.cells[11][1] - data.cells[0][1]) },
     uLit: { value: Array.from({ length: 29 }, () => new Vector4()) },
     uKey: { value: new Color(1.0, 0.99, 0.97).multiplyScalar(0.7) },
@@ -201,19 +231,20 @@ export async function createScene(canvas, data, base) {
   };
   const glow = new Color(1.0, 0.9, 0.76);
   const plate = (id) => plates.findIndex((l) => l.id === id);
-  const defines = { BLOC: plate('bloc'), CADRE: plate('cadre'), CARTE: plate('carte'), LX: LIGHT.x.toFixed(4), LY: LIGHT.y.toFixed(4), LZ: LIGHT.z.toFixed(4), LW: LIGHT.w.toFixed(4), LH: LIGHT.h.toFixed(4) };
+  const defines = { FACADE: plate('facade'), FILM: plate('film'), BLOC: plate('bloc'), CADRE: plate('cadre'), CARTE: plate('carte'), MINUTE: Math.abs(data.cells[110][0]).toFixed(5), SLOT: '.001', RECESS: support.recess.toFixed(5), NOTCH: support.notch.toFixed(5), LX: LIGHT.x.toFixed(4), LY: LIGHT.y.toFixed(4), LZ: LIGHT.z.toFixed(4), LW: LIGHT.w.toFixed(4), LH: LIGHT.h.toFixed(4) };
 
+  // Les pieces de l'horloge (`cells`) sont toujours dessinees par transparence : un fondu ne change pas de programme.
   function material(look, cells) {
-    const m = new MeshStandardMaterial({ color: look.color, roughness: look.rough, metalness: look.metal || 0, envMapIntensity: look.env || 1, dithering: !!look.dither });
+    const m = new MeshStandardMaterial({ color: look.color, roughness: look.rough, metalness: look.metal || 0, dithering: !!look.dither, transparent: cells });
     if (look.turn !== undefined) {
       m.envMap = scene.environment;
-      m.envMapRotation.y = look.turn * RAD;
+      m.envMapRotation.set((look.tilt || 0) * RAD, look.turn * RAD, 0);
     }
-    Object.assign(m.defines, defines, cells ? { CELLS: 1 } : {}, look.wells ? { WELLS: 1 } : {});
+    Object.assign(m.defines, defines, cells ? { CELLS: 1 } : { WALL: 1 }, look.wells ? { WELLS: 1 } : {}, look.diffuser ? { DIFFUSER: 1 } : {});
     if (look.shine) m.emissive.copy(glow).multiplyScalar(look.shine);
     m.customProgramCacheKey = () => [look.hook, look.glow, look.wells, look.board, cells].join();
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, U, { uEdge: { value: look.edge || 1 } });
+      Object.assign(s.uniforms, U, { uSheen: { value: look.sheen || 1 } });
       s.vertexShader = s.vertexShader.replace('#include <common>', V_COMMON).replace('#include <begin_vertex>', V_BEGIN);
       const swap = (what, by) => {
         s.fragmentShader = s.fragmentShader.replace(what, by);
@@ -228,22 +259,27 @@ export async function createScene(canvas, data, base) {
       if (look.glow) swap('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{' + look.glow + '}');
       // dans un puits, la lumiere entre par l'ouverture : on eclaire la paroi comme une face avant
       if (look.wells) swap('#include <lights_fragment_maps>', ShaderChunk.lights_fragment_maps.replace(
-        'getIBLIrradiance( geometryNormal )', 'getIBLIrradiance( abs(vN.z) < .5 && vCell < 200. ? normalize((viewMatrix * vec4(0., 0., 1., 0.)).xyz) : geometryNormal )'));
+        'getIBLIrradiance( geometryNormal )', 'getIBLIrradiance( normalize((viewMatrix * vec4(0., 0., 1., 0.)).xyz) )'));
       swap('#include <aomap_fragment>', LIGHT_AND_SHADE);
     };
     return m;
   }
 
   // -------------------------------------------------------------- horloge
-  const groups = Object.fromEntries(order.map((id) => [id, new Group()]));
-  const looks = {};
+  // Une piece qui s'efface est d'abord dessinee sans couleur (`veil`) : seule sa surface visible se fond avec ce
+  // qui est derriere, pas ses faces cachees. Les pieces se dessinent du mur vers la facade.
+  const pieces = Object.fromEntries(order.map((id, k) => [id, { group: new Group(), rank: 100 + 10 * (order.length - k), looks: {}, veils: [] }]));
+  const veil = new MeshBasicMaterial({ transparent: true, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   for (const node of [...gltf.scene.children]) {
-    const { layer, mat } = node.userData;
-    looks[mat] ||= material(LOOKS[mat], true);
-    node.material = looks[mat];
-    groups[layer].add(node);
+    const { layer, mat } = node.userData, { group, rank, looks, veils } = pieces[layer], first = node.clone();
+    node.material = looks[mat] ||= material(LOOKS[mat], true);
+    node.renderOrder = rank + 1;
+    first.material = veil;
+    first.renderOrder = rank;
+    veils.push(first);
+    group.add(first, node);
   }
-  for (const g of Object.values(groups)) scene.add(g);
+  for (const { group } of Object.values(pieces)) scene.add(group);
 
   // -------------------------------------------------------------- mur : plan et angle arrondi
   {
@@ -263,7 +299,7 @@ export async function createScene(canvas, data, base) {
     g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
     g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
     g.setIndex(idx);
-    const look = { color: 0xf0eeea, rough: 0.95, dither: true, hook: 'diffuseColor.rgb *= .985 + .012 * noise(vW.xy * 7.) + .012 * noise(vW.xy * 210.);' };
+    const look = { color: 0xc5beb4, rough: 0.95, dither: true, hook: 'diffuseColor.rgb *= .985 + .012 * noise(vW.xy * 7.) + .012 * noise(vW.xy * 210.);' };
     const wall = new Mesh(g, material(look, false));
     scene.add(wall);
   }
@@ -286,7 +322,7 @@ export async function createScene(canvas, data, base) {
       void main() {
         float yaw = degrees(atan(dir.x, -dir.z)), up = dir.y / length(dir.xz);
         float u = (view.x + (yaw - view.y) * ${ROOM_ZOOM.toFixed(2)} - (${STRIP.yaw0.toFixed(1)})) / ${(STRIP.yaw1 - STRIP.yaw0).toFixed(1)};
-        float v = .5 - (view.z + (up - view.z) * ${ROOM_ZOOM.toFixed(2)}) / ${(2 * STRIP.tan).toFixed(2)};
+        float v = .5 - .5 * tanh((view.z + (up - view.z) * ${ROOM_ZOOM.toFixed(2)}) / ${STRIP.tan.toFixed(2)});   // se tasse vers les bords au lieu d'en sortir
         gl_FragColor = vec4(texture2D(map, vec2(u, v)).rgb, 1.);
         #include <colorspace_fragment>
         #include <dithering_fragment>
@@ -303,13 +339,14 @@ export async function createScene(canvas, data, base) {
   const haloMap = new CanvasTexture(halo);
   haloMap.colorSpace = SRGBColorSpace;
   const size = 2 * data.half;
-  for (const [layer, z, k] of [['facade', data.lettersZ + 0.0006, 0.3], ['carte', data.ledZ + 0.001, 0.4]]) {
+  for (const [layer, z, k] of [['facade', data.frontZ + 0.0006, 0.3], ['carte', data.ledZ + 0.001, 0.4]]) {
     const m = new MeshBasicMaterial({ map: haloMap, blending: AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false });
     m.color.setScalar(k);
     const plane = new Mesh(new PlaneGeometry(size, size), m);
     plane.position.z = z;
-    plane.renderOrder = 20;
-    groups[layer].add(plane);
+    plane.renderOrder = pieces[layer].rank + 2;
+    pieces[layer].looks.halo = m;
+    pieces[layer].group.add(plane);
   }
 
   function setLit(cells) {
@@ -342,13 +379,20 @@ export async function createScene(canvas, data, base) {
   }
 
   // pose = { az, el (degres), at: [x, y, z] vise, view: hauteur visible (m), sx, sy: ou tombe la cible (0 a 1),
-  //          room: lacet de la photo dans l'axe, off: {piece: m}, spread }
+  //          room: lacet de la photo dans l'axe, off: {piece: ecart en m}, fade: {piece: 0 (effacee) a 1}, spread }
   function render(pose) {
-    order.forEach((id) => { groups[id].position.z = pose.off[id] || 0; });
+    const off = (id) => pose.off[id] || 0, fade = (id) => pose.fade?.[id] ?? 1;
+    for (const [id, { group, looks, veils }] of Object.entries(pieces)) {
+      const f = fade(id);
+      group.position.z = off(id);
+      group.visible = f > 0.004;
+      for (const m of Object.values(looks)) m.opacity = f;
+      for (const v of veils) v.visible = f < 1;
+    }
+    pieces.facade.looks.halo.opacity = fade('facade') / (1 + ((off('facade') - off('film')) / 0.0125) ** 2);   // les lettres s'eteignent loin du film
     plates.forEach((l, i) => {
-      const o = pose.off[l.id] || 0;
-      U.uPlate.value[i].set(l.back + o, l.front + o, l.half, l.hole || 0);
-      U.uSolid.value[i] = (l.id === 'film' ? 0.6 : 1) * (1 - Math.min(1, Math.max(0, (o - 1.1) / 0.4)));
+      U.uPlate.value[i].set(l.back + off(l.id), l.front + off(l.id), l.half, l.hole || 0);
+      U.uSolid.value[i] = (l.id === 'film' ? 0.6 : 1) * fade(l.id);
     });
     U.uSpread.value = pose.spread;
     const d = pose.view / (2 * Math.tan((FOV / 2) * RAD)), az = pose.az * RAD, el = pose.el * RAD;

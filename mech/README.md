@@ -26,9 +26,9 @@ De l'avant vers l'arrière : façade et ses pastilles d'acier, film, bloc lumiè
 
 | Cas | Effort | Résistance |
 |---|---|---|
-| poids de l'horloge sur la vis M5 | 35 N | 221 N, à la rupture du bois autour de la vis |
+| poids de l'horloge sur la vis M5 | 39 N | 221 N, à la rupture du bois autour de la vis |
 | horloge tirée par le bas | bras de levier de 16 | le fond se poinçonne pour 20 N tirés |
-| façade sur ses aimants, par frottement | 7 N | marge de 3,2 en néodyme, 1,0 en ferrite |
+| façade sur ses aimants, par frottement | 7 N en PMMA de 3 mm, 11 N en aluminium de 2 mm | marge de 3,3 et 2,2 |
 | une vis à bois dans L4 | 10 N au plus | 66 N ; 11 N avec un avant-trou de 2 mm |
 
 Ce sont des calculs prudents, détaillés dans `qlockmech/checks.py` : rien n'a encore été essayé.

@@ -14,6 +14,7 @@ from matplotlib import rc_context
 
 from . import parts as pm
 from . import profiles
+from .checks import letter_web
 from .design import Design
 from .drafting import COL, DIM, HIDDEN, PHANTOM, RC, SOFT, Sheet, View, fmt, save
 
@@ -22,7 +23,7 @@ TAB = COL + 1.0                             # tableaux et notes de la colonne de
 # teintes : MDF du bloc, du corps, de L4 et du fond, puis les autres matieres
 BLOCK, BODY, PLATE, BACK = "#f1e3cb", "#e3cda9", "#ead8b8", "#dcc199"
 BOARD, FILM, ACRYLIC, STEEL, MAGNET, GLUE = "#a9d2b8", "#a8d4f0", "#4a4a4e", "#8b96a6", "#c3c8d0", "#f0c35e"
-PRINT, LIGHT = "#b9b9be", "#fbf6cf"
+PRINT, LIGHT, SHEET = "#b9b9be", "#fbf6cf", "#e4e4e8"
 
 # pieces d'une coupe, de la premiere dessinee a la derniere : teinte et hachures
 SECTION = {
@@ -33,7 +34,7 @@ SECTION = {
     "L1_cadre": dict(fill=BODY, hatch=(-45, 2.2)), "L2_cadre": dict(fill=BODY, hatch=(45, 2.2)), "L3_cadre": dict(fill=BODY, hatch=(-45, 2.2)),
     "L4_corps": dict(fill=PLATE, hatch=(45, 2.2)), "fond": dict(fill=BACK, hatch=(-45, 2.2)),
     "vis_bloc": dict(fill=STEEL, z=3.0), "ecrou_de_retenue": dict(fill=GLUE, z=2.8), "vis_de_retenue": dict(fill=STEEL, z=3.0),
-    "boutons": dict(fill=LIGHT), "cabochons": dict(fill=PRINT, hatch=(45, 1.6), z=2.8), "equerre_murale": dict(fill=PRINT, hatch=(45, 2.6)),
+    "boutons": dict(fill=LIGHT), "cabochons": dict(fill=PRINT, hatch=(45, 1.6), z=2.8), "support_mural": dict(fill=PRINT, hatch=(45, 2.6)),
 }
 
 
@@ -86,7 +87,7 @@ def ensemble(D: Design, B) -> Sheet:
     for name, color in (("L1_cadre", BODY), ("L2_cadre", BODY), ("L3_cadre", BODY), ("fond", BACK), ("facade", ACRYLIC)):
         bb = B[name].shape.bounding_box()
         g.box(bb.min.Y, bb.max.Y, bb.min.Z, bb.max.Z, fill=color, w=0.25)
-    bb = B["equerre_murale"].shape.bounding_box()
+    bb = B["support_mural"].shape.bounding_box()
     g.box(bb.min.Y, bb.max.Y, bb.min.Z, bb.max.Z, w=0.18, color=SOFT, dash=PHANTOM)
     yb = y0 - s * k
     g.hdim(D.d_panel_out, 0, yb - 8, s, "corps {}", side=1)
@@ -101,14 +102,14 @@ def ensemble(D: Design, B) -> Sheet:
     hole = lambda x, y, d: (y, x - d / 2)                           # part du bord du trou, du cote de la colonne de cotes
     r.ladder([(0, 0), hole(i.als.x, i.als.y, i.als.hole_d), hole(hg.x, hg.y, hg.panel_hole_d),
               (i.usb.y, i.usb.x - i.usb.panel_slot[1] / 2), hole(i.buttons.x[-1], i.buttons.y, i.buttons.hole_d), (s, 0)], 397)
-    r.hdim(wb.x, wb.x + wb.size, y0 + 8, wb.y, "équerre murale {}")
+    r.hdim(wb.x, wb.x + wb.size, y0 + 8, wb.y, "support mural {}")
     r.vdim(0, wb.y, 235, (s, wb.x + wb.size))
-    S.caption(242 + s * k / 2, yb - 7, "Vue de l'arrière", "en tirets : équerre murale, fixée au mur")
+    S.caption(242 + s * k / 2, yb - 7, "Vue de l'arrière", "en tirets : support mural")
 
     m, n_m, pm_ = D.p.magnets, len(D.p.magnets.positions), D.p.pcb.main
     w = s - 2 * D.p.body.frame_w - 2 * b.clearance
     rows = [("Rep.", "Nb", "Désignation", "Matière", "Plan"),
-            (1, 1, f"façade {fmt(s)} × {fmt(s)} × {fmt(f.t)}", "acrylique, peint et gravé au dos", "09"),
+            (1, 1, f"façade {fmt(s)} × {fmt(s)}, découpée au laser", f"PMMA noir {fmt(f.t)}, ou aluminium {fmt(f.alu_t)}", "09"),
             (2, n_m, f"pastille Ø{fmt(m.steel_d)} × {fmt(m.steel_t)}, collée au dos de la façade", "acier", "09"),
             (3, 1, f"film diffusant {fmt(f.diffuser_t)}, d'une seule pièce", "film polyester ou polycarbonate", "09"),
             (4, 1, "panneau avant du bloc, L1", f"MDF {fmt(D.panels['L1'].t)}", "05"),
@@ -123,7 +124,7 @@ def ensemble(D: Design, B) -> Sheet:
             (13, 1, f"vis M{fmt(hg.screw_d)} × {fmt(hg.screw_len)} à tête cylindrique bombée, ISO 7045", "acier", "03"),
             (14, 1, f"écrou bas M{fmt(hg.screw_d)}, ISO 4035", "acier", "03"),
             (15, len(i.buttons.x), "cabochon de bouton", "impression 3D, noir", "11"),
-            (16, 1, "équerre murale", "impression 3D", "11")]
+            (16, 1, "support mural", "impression 3D", "11")]
     S.table(12, 92, (10, 10, 92, 54, 16), rows, "cclll", step=4.7)
     S.notes(202, 70, [f"Bloc et carte : {fmt(w)} × {fmt(w)} au plus,", f"logés dans le cadre et tenus par les {len(D.block_screws)} vis.",
                       f"La façade se pose à {fmt(D.d_facade_back)} mm du cadre,", "retenue par les seuls aimants.",
@@ -268,13 +269,13 @@ def details(D: Design, B) -> Sheet:
     # --- accroche murale : debout, le mur a droite
     b0, b1, d0, d1 = wb.y - 3, wb.y + wb.member_w + 5, D.d_pcb_front + 1.5, D.d_panel_out - wb.t
     h = View(S, (196, 272), 3, origin=(d0, b0), u="-Y", v="-Z", window=(d0, d1 - 1, b0, b1))
-    _across(h, B, ("pcb_principal", "L4_corps", "fond", "equerre_murale", "ecrou_de_retenue", "vis_de_retenue"), _at_x(hg.x), b0 - 3, b1 + 3, -40, 0)
+    _across(h, B, ("pcb_principal", "L4_corps", "fond", "support_mural", "ecrou_de_retenue", "vis_de_retenue"), _at_x(hg.x), b0 - 3, b1 + 3, -40, 0)
     h.axis(b=hg.y, lo=d0 + 1, hi=d1 - 2)
     k = D.hang
     z = lambda t: D.d_pcb_back - t                                  # hauteur au dos de la carte -> profondeur
     yt, yl = h.P(0, b0)[1], h.P(0, b1)[1]
     h.hdim(D.d_panel_out, z(D.panel_out_height + wb.keyhole_plate_t), yt + 4, wb.y)
-    h.hdim(d1, D.d_panel_out, yt + 11, wb.y, "équerre {}")
+    h.hdim(d1, D.d_panel_out, yt + 11, wb.y, "support {}")
     h.hdim(z(k.z_head), z(k.z_tip), yl - 6, hg.y + hg.screw_d / 2, "vis M" + fmt(hg.screw_d) + " × {}")
     h.hdim(z(k.nut_z1), z(k.nut_z0), yl - 13, hg.y + hg.nut_af / 2, "écrou {}", side=-1)
     h.hdim(z(k.z_head), z(D.panel_out_height + wb.keyhole_plate_t), yl - 13, hg.y + hg.head_d / 2, "jeu {}", side=1)
@@ -285,7 +286,7 @@ def details(D: Design, B) -> Sheet:
     h.vdim(hg.y - hg.nut_pocket_af / 2, hg.y + hg.nut_pocket_af / 2, x - 6, D.d_pcb_back, "{} sur plats")
     for da, db, t in ((D.d_pcb_front, D.d_pcb_back, "carte"), (D.d_pcb_back, D.d_panel_in, "L4"), (D.d_panel_in, D.d_panel_out, "fond")):
         S.text(h.P((da + db) / 2, 0)[0] + 1.0, h.P(0, b1 - 3.5)[1], t, 2.0, ha="center", rot=90, box=True)
-    S.text(*h.P(D.d_panel_out - 7.4, wb.y + 1.6), "équerre murale", 2.2, box=True)
+    S.text(*h.P(D.d_panel_out - 7.4, wb.y + 1.6), "support mural", 2.2, box=True)
     x = h.P(d1, 0)[0]
     S.rect(x, h.P(0, b1)[1], x + 1.2, h.P(0, b0)[1], w=0, fill=SOFT)
     S.text(x + 2.5, h.P(0, b1)[1] + 1, "mur", 2.2)
@@ -324,7 +325,7 @@ def details(D: Design, B) -> Sheet:
 
 # --------------------------------------------------------------------- 4 : cadre
 def cadre(D: Design, B) -> Sheet:
-    S = Sheet(4, "cadre", "Cadre : couronnes L1, L2 et équerres L3", "1:4, 1:5", "face", f"MDF {fmt(D.layers['L1'].t)}", "2 couronnes, 2 équerres")
+    S = Sheet(4, "cadre", "Cadre : couronnes L1, L2 et équerres L3", "1:4, 1:5, 2:1", "face", f"MDF {fmt(D.layers['L1'].t)}", "2 couronnes, 2 équerres")
     s, w, r = D.size, D.p.body.frame_w, D.p.block.corner_r
     k, y0 = 1 / 4, 262.0
     v = View(S, (34, y0), k)
@@ -343,29 +344,45 @@ def cadre(D: Design, B) -> Sheet:
     first, second = profiles.frame_halves(D)
     h.draw(first, fill=BODY)
     h.draw(second, w=0.18, color=SOFT, dash=PHANTOM, z=1.5)
-    h.hdim(0, s - w, y0 + 7)
+    j, q, c = profiles.half_joint(D), D.p.body.dovetail, w / 2
+    h.hdim(0, j, y0 + 7)
     h.vdim(0, s, x0 - 7)
-    h.hdim(0, w, y1 - 7, s, side=1)
-    h.vdim(0, w, x0 + s * k + 7, s - w, side=1)
+    h.hdim(0, s - j, y1 - 7, s, side=1)
+    h.radius(w + r, w + r, r, h.P(90, 90), "2 × R{}")
     S.caption(x0 + s * k / 2, y1 - 23, "Équerre L3", "2 pièces identiques, la seconde tournée d'un demi-tour (tirets)")
+
+    kd, win = 2, (j - 13, s + 2, -2, w + r + 4)                     # l'angle haut droit de la couronne L3
+    d = View(S, (359, 222), kd, origin=((win[0] + win[1]) / 2, (win[2] + win[3]) / 2), window=win)
+    d.draw(second, fill=PLATE)
+    d.draw(first, fill=BODY)
+    (xl, yt), (xr, yb) = d.P(win[0], win[2]), d.P(win[1], win[3])
+    S.wave(xl, d.P(0, w)[1] - 1, d.P(0, 0)[1] + 1)
+    d.hdim(j, s, yt + 5)
+    d.hdim(j, j + q.depth, yb - 5, c + q.head / 2)
+    d.vdim(0, w, xl - 13, win[0])
+    d.vdim(c - q.neck / 2, c + q.neck / 2, xl - 6, j)
+    d.vdim(c - q.head / 2, c + q.head / 2, xr + 6, j + q.depth)
+    d.radius(j, w + r, r, d.P(j - 5, w + r + 1), "R{}")
+    S.caption((xl + xr) / 2, yb - 19, "Queue d'aronde, à chaque raccord (2:1)", f"logement plus grand de {fmt(q.play)} de chaque côté et au bout")
 
     ks, xs, ys = 1 / 5, 50.0, 110.0
     n = View(S, (xs, ys), ks)
     n.draw(profiles.frame(D), fill=BODY)
     n.draw(profiles.panel_L1(D, shared_contour=True), fill=BLOCK, w=0.25)
     n.draw(profiles.half_on_sheet(D), fill=PLATE)
-    n.hdim(0, s + w, ys - s * ks - 6, (s, s - w))
-    n.vdim(-w, s, xs - 6, 0)
-    x = xs + (s + w) * ks + 8
+    full = profiles.sheet_size(D)
+    n.hdim(0, full, ys - s * ks - 6, (s, j - full + s))
+    n.vdim(s - full, s, xs - 6, (full - s, 0))
+    x = xs + full * ks + 8
     S.text(x, ys, "Plaques 1 et 2 à la découpe (1:5)", 3.0, bold=True)
     S.notes(x, ys - 7, [
         "Dans chacune : une couronne, le panneau du bloc et une équerre de L3.",
-        "Deux pièces voisines ne sont séparées que par un trait. Entre la couronne",
-        "et le panneau, c'est ce trait qui fait le jeu (0,15 à 0,2 mm par côté).",
-        "Couper de l'intérieur vers l'extérieur, le contour en dernier.", "",
-        "Assemblage : coller la plaque 1 sur la plaque 2, panneaux encore emboîtés,",
-        "puis les deux équerres derrière la couronne L2, bords extérieurs alignés.",
-        f"Leurs raccords tombent sur les chants haut et bas, à {fmt(w)} mm d'un angle.",
+        "Un seul trait sépare la couronne du panneau : c'est lui qui fait leur jeu",
+        "(0,15 à 0,2 mm par côté). L'équerre se découpe à part.",
+        "Couper de l'intérieur vers l'extérieur.", "",
+        "Assemblage : coller la plaque 1 sur la plaque 2, panneaux encore emboîtés.",
+        "Emboîter les deux équerres à plat, puis les coller derrière la couronne L2,",
+        "bords extérieurs alignés, raccords sur les chants haut et bas.",
     ])
     return S
 
@@ -442,10 +459,28 @@ def panneau_l1(D: Design, B) -> Sheet:
 
 def panneau_l2(D: Design, B) -> Sheet:
     S, v, rows, mark = _panel(D, "L2", 6, "panneau_L2", "Panneau arrière du bloc, L2")
+    u, s = D.p.interfaces.usb, D.size
+    legs = [p for p, _ in D.usb_through_pads()[:len(D.USB_LEGS)]]
+    rows.append(("D", v.count(u.leg_relief_d), f"Ø{fmt(u.leg_relief_d)}", "place des soudures de la prise USB-C (détail)"))
     y = S.table(TAB, 285, (8, 11, 17, 83), rows, "ccll", step=5.0)
-    S.notes(TAB, y - 8, [*SYMMETRY, "",
+    S.notes(TAB, y - 8, [SYMMETRY[0], "du panneau, sauf D, qui l'est de l'axe vertical.", "",
                          f"Contour {fmt(D.frame_rect[2] - D.frame_rect[0])} : trait commun avec la couronne L2 (plan 04).", "",
                          "Pas de trou en face des aimants : L2 en fait le fond."], title="Notes")
+    # detail des 4 trous de la prise USB-C, sur la cloison entre deux puits
+    k, xc, yc = 3, 350.0, 128.0
+    win = (u.x - 15, u.x + 15, u.y - 9.5, u.y + 9.5)
+    d = View(S, (xc, yc), k, origin=(u.x, u.y), window=win)
+    d.draw(profiles.panel_L2(D, shared_contour=True), fill=BLOCK)
+    d.axis(a=u.x, lo=win[2] - 1, hi=win[3] + 1)
+    d.axis(b=u.y, lo=win[0] - 1, hi=win[1] + 1)
+    xx, yy = sorted({round(p[0], 6) for p in legs}), sorted({round(p[1], 6) for p in legs})
+    d.hdim(xx[0], xx[1], d.P(0, win[2])[1] + 5, yy[0])
+    d.vdim(yy[0], yy[1], d.P(win[1], 0)[0] + 5, xx[1])
+    X, Y = d.P(xx[0] - 6.5, yy[0])
+    d.leader(xx[0], yy[0], (X, Y), r=u.leg_relief_d / 2)
+    S.bubble(X - 5, Y, "D")
+    S.text(d.P(win[0], 0)[0], d.P(0, win[3])[1] - 7, f"axe des 4 trous à {fmt(u.y - s / 2)} mm sous l'axe horizontal", 2.2, color=DIM)
+    S.caption(xc, d.P(0, win[3])[1] - 14, "Détail D (3:1)", "entre les puits des rangées 7 et 8, sur l'axe vertical")
     return S
 
 
@@ -561,13 +596,12 @@ def fond(D: Design, B) -> Sheet:
 
 # ---------------------------------------------------------- 9 : facade et film
 def facade(D: Design, B) -> Sheet:
-    S = Sheet(9, "facade", "Façade et film diffusant", "1:2, 2:1, film 1:6", "face", f"acrylique {fmt(D.p.facade.t)}", "1")
+    S = Sheet(9, "facade", "Façade et film diffusant", "1:2, 2:1, film 1:6", "face", f"PMMA noir {fmt(D.p.facade.t)}, ou aluminium {fmt(D.p.facade.alu_t)}", "1")
     s, g, f, m = D.size, D.p.grid, D.p.facade, D.p.magnets
     x0, y0 = 38.0, 268.0
     v = View(S, (x0, y0), 0.5)
-    v.box(0, s, 0, s, w=0.35)
+    v.draw(profiles.facade(D), fill=SHEET, w=0.3)
     letters, dots = profiles.facade_openings(D)
-    v.draw(letters + dots, fill="#222222", w=0)
     v.draw(profiles.facade_steel(D), w=0.25, color=SOFT, dash=HIDDEN)
     # la grille est celle des puits, que les lettres du SVG ne suivent qu'a 1 mm pres : ses axes sont imposes
     v.a.update((g.x_first, g.x_last))
@@ -597,11 +631,12 @@ def facade(D: Design, B) -> Sheet:
         v.vdim(lo, hi, right + 7, (edge(lo, xm[2]), edge(hi, xm[2])))
     v.dia(xm[1], ym[0], m.steel_d, v.P(xm[1] + 40, 34), "pastilles, au dos")
     v.dia(*q["TL"], D.p.minutes.dot_d, v.P(92, 20), "minutes")
-    # les deux premieres lettres grandies : hauteur, epaisseur du trait
+    # les deux premieres lettres grandies : hauteur, largeur du trait
     k, xc, yc = 2, 324.0, 252.0
     a, b = D.cell(0, 0)
     d = View(S, (xc, yc), k, origin=(a, b), window=(a - 8, a + 8 + D.pitch_x, b - 10, b + 10))
-    d.draw(letters, fill="#222222", w=0)
+    d.box(a - 8, a + 8 + D.pitch_x, b - 10, b + 10, fill=SHEET, w=0)
+    d.draw(letters, fill="white", w=0.3)
     first = min(letters, key=lambda q: abs(q.bounding_box().center().X - a) + abs(q.bounding_box().center().Y - b)).bounding_box()
     d.vdim(first.min.Y, first.max.Y, xc - 12, first.min.X, digits=1)
     d.hdim(first.min.X, first.max.X, yc - 23, first.max.Y, digits=1, side=1)
@@ -620,9 +655,10 @@ def facade(D: Design, B) -> Sheet:
     r = D.p.block.corner_r - D.p.block.clearance - f.diffuser_margin
     w.radius(e1 - r, e1 - r, r, w.P(330, 330), "4 × R{}")
     S.caption(xf + (e1 - e0) * kf / 2, yf - (e1 - e0) * kf - 6, f"Film diffusant {fmt(f.diffuser_t)} (1:6)", "entier : aucun trou en face des vis ni des aimants")
-    S.notes(TAB, 76, ["Peinture au dos de l'acrylique, gravée en miroir : la façade",
-                      "se lit à l'endroit de devant (ce plan). Le SVG fait foi pour",
-                      "les lettres : elles suivent la grille des puits à 1 mm près.",
+    web, letter = letter_web(D)
+    S.notes(TAB, 76, ["Lettres et points découpés au travers. Le DXF fait foi : les",
+                      "lettres suivent la grille des puits à 1 mm près.",
+                      f"Les ponts du {letter} font {fmt(round(web, 1))} mm.",
                       f"{v.count(m.steel_d)} pastilles d'acier Ø{fmt(m.steel_d)} × {fmt(m.steel_t)} collées au dos, en face",
                       f"des aimants. Façade posée à {fmt(D.d_facade_back)} mm du cadre."])
     return S
@@ -689,11 +725,11 @@ def carte(D: Design, B) -> Sheet:
 
 # ---------------------------------------------------------- 11 : pieces imprimees
 def imprimees(D: Design, B) -> Sheet:
-    S = Sheet(11, "pieces_imprimees", "Cabochon et équerre murale", "8:1, 1:2, 2:1", "voir chaque vue", "impression 3D", f"{len(D.p.interfaces.buttons.x)} cabochons, 1 équerre")
+    S = Sheet(11, "pieces_imprimees", "Cabochon et support mural", "8:1, 1:2, 2:1", "voir chaque vue", "impression 3D", f"{len(D.p.interfaces.buttons.x)} cabochons, 1 support")
     s, b, c, wb, hg = D.size, D.p.interfaces.buttons, D.cap, D.p.wall_bracket, D.p.interfaces.hang
-    # --- equerre, vue du cote de l'horloge
+    # --- support mural, vu du cote de l'horloge
     solid, k, x0, y0 = pm.wall_bracket_solid(D), 0.5, 46.0, 266.0
-    at_z = lambda z: _cut(pm.Part("equerre", solid, PRINT, "bracket"), Plane.XY.offset(z), 0, s, 0, s)
+    at_z = lambda z: _cut(pm.Part("support", solid, PRINT, "bracket"), Plane.XY.offset(z), 0, s, 0, s)
     x1, y1 = wb.x + wb.size, wb.y + wb.size
     # vue par tranches, de la plus profonde a la plus proche ; tirets : logement de la tete de vis, cache
     cavity = Pos(hg.x, wb.y + wb.member_w / 2) * Rectangle(wb.head_cavity, wb.head_cavity)
@@ -720,11 +756,11 @@ def imprimees(D: Design, B) -> Sheet:
     v.vdim(wb.y, wb.y + n, X(x1) + 7, (x1, x1 - n))
     v.vdim(wb.y + n, y1 - n, X(x1) + 7, x1 - n)
     v.dia(wb.x + n, y1 - n, wb.wall_screw_cbore_d, (X(wb.x + 52), Y(y1 - 62)), f"prof. {fmt(wb.wall_screw_cbore_depth)}, puis Ø{fmt(wb.wall_screw_d)} traversant")
-    S.caption(X((wb.x + x1) / 2), Y(y1) - 16, "Équerre, côté horloge (1:2)", "le mur est derrière ; tirets : logement de la tête de vis")
+    S.caption(X((wb.x + x1) / 2), Y(y1) - 16, "Support mural, côté horloge (1:2)", "le mur est derrière ; tirets : logement de la tête de vis")
     # coupe dans l'axe : le mur a droite
     xc = 196.0
     q = View(S, (xc, y0), k, origin=(D.d_panel_out, wb.y), u="-Y", v="-Z")
-    _across(q, B, ("equerre_murale",), _at_x(hg.x), wb.y - 5, y1 + 5, -45, 0)
+    _across(q, B, ("support_mural",), _at_x(hg.x), wb.y - 5, y1 + 5, -45, 0)
     q.hdim(D.d_panel_out, D.d_panel_out - wb.t, y0 + 7, wb.y)
     q.hdim(D.d_panel_out, D.d_panel_out - wb.conduit_depth, Y(y1) - 7, y1 - 2)
     S.caption(xc + 5, Y(y1) - 16, "Coupe dans l'axe", "mur à droite")
@@ -768,7 +804,7 @@ def imprimees(D: Design, B) -> Sheet:
                            f"Jupe : Ø{fmt(b.skirt_inner_d)}, {fmt(c.cav_top - c.fl_bot)} de profondeur.", f"Chanfrein du bord visible : {fmt(ch)}.",
                            "Collerette contre le plateau, sans supports."], title="Cabochon")
     S.notes(214, y - 3, [f"Allègements : {fmt(wb.recess_depth)} de profondeur.", f"Passage du câble : {fmt(wb.conduit_w)} × {fmt(wb.conduit_depth)}, en bas.",
-                         f"Vis d'accroche à {fmt(hg.y - wb.y)} du haut de l'équerre.", "Face côté mur contre le plateau."], title="Équerre murale")
+                         f"Vis d'accroche à {fmt(hg.y - wb.y)} du haut du support.", "Face côté mur contre le plateau."], title="Support mural")
     return S
 
 

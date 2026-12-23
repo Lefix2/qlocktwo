@@ -6,8 +6,8 @@ Ces profils servent a la fois a l'extrusion 3D et a l'export DXF pour le laser.
 
 Pieces decoupees :
   L1, L2 -> une couronne du cadre et un panneau du bloc lumiere, l'un dans l'autre
-  L3     -> derniere couronne du cadre, en deux equerres : une dans la plaque de L1,
-            l'autre dans celle de L2, autour des couronnes (voir ``sheet``)
+  L3     -> derniere couronne du cadre, en deux equerres emboitees : une dans la plaque de
+            L1, l'autre dans celle de L2, autour des couronnes (voir ``sheet``)
   L4     -> cale de fond au format du bloc, evidee au droit des composants du dos de la
             carte, 16 avant-trous de vis a bois et le logement de l'ecrou M5 de l'accroche
   fond   -> plaque pleine collee, percee des seules interfaces arriere
@@ -23,9 +23,9 @@ from build123d import (
     Circle,
     Face,
     FontStyle,
+    Kind,
     Plane,
     Polygon,
-    Polyline,
     Pos,
     Rectangle,
     RectangleRounded,
@@ -36,6 +36,7 @@ from build123d import (
     Text,
     import_svg,
     mirror,
+    offset,
 )
 
 from .design import REPO_ROOT, Box, Design, Point
@@ -96,40 +97,52 @@ def frame(D: Design) -> Sketch:
     return _square(D) - frame_opening(D)
 
 
-def _half(D: Design) -> Sketch:
-    """Equerre de la couronne L3 : le cote gauche entier et le cote haut jusqu'au cote droit."""
-    s, w = D.size, D.p.body.frame_w
-    return Rectangle(w, s, align=MIN) + Rectangle(s - w, w, align=MIN)
+def half_joint(D: Design) -> float:
+    """Abscisse du raccord des deux equerres de L3, sur le cote haut : la ou commence le conge de l'angle."""
+    return D.size - D.p.body.frame_w - D.p.block.corner_r
+
+
+def _tail(D: Design, grow: float = 0.0):
+    """Queue d'aronde au bout du cote haut d'une equerre ; ``grow`` : jeu, pour son logement dans l'autre."""
+    q, x, c = D.p.body.dovetail, half_joint(D), D.p.body.frame_w / 2
+    a, b = q.neck / 2, q.head / 2
+    tail = Polygon((x - 1, c - a), (x, c - a), (x + q.depth, c - b), (x + q.depth, c + b), (x, c + a), (x - 1, c + a), align=None)
+    return offset(tail, amount=grow, kind=Kind.INTERSECTION) if grow else tail
 
 
 def frame_halves(D: Design) -> tuple[Sketch, Sketch]:
     """Couronne L3 en deux equerres identiques, l'une tournee d'un demi-tour par rapport a l'autre.
 
-    Leurs angles interieurs sont vifs (caches derriere le bloc). Les deux joints tombent sur les
-    chants haut et bas de l'horloge, ceux qu'on ne voit pas de cote.
+    La premiere a le cote gauche entier, avec ses deux angles, et le cote haut jusqu'au raccord. Chacune finit par
+    une queue d'aronde qui entre dans l'angle de l'autre. Les raccords tombent sur les chants haut et bas de
+    l'horloge, ceux qu'on ne voit pas de cote.
     """
-    return _half(D), Pos(D.size, D.size) * Rot(0, 0, 180) * _half(D)
+    s, x = D.size, half_joint(D)
+    turn = Pos(s, s) * Rot(0, 0, 180)
+    half = frame(D) & (Rectangle(s - x, s, align=MIN) + Rectangle(x, s - x, align=MIN))
+    half = half + _tail(D) - turn * _tail(D, D.p.body.dovetail.play)
+    return half, turn * half
+
+
+def half_offset(D: Design) -> float:
+    """Ecart entre une couronne et l'equerre qui l'entoure dans la plaque : le conge de l'equerre, puis la matiere laissee."""
+    return D.p.block.corner_r + D.p.laser.gap
+
+
+def sheet_size(D: Design) -> float:
+    """Cote des plaques 1 et 2, sans marge."""
+    return D.size + half_offset(D) + D.p.body.frame_w
 
 
 def half_on_sheet(D: Design) -> Sketch:
-    """La meme equerre a sa place dans la plaque a decouper : contre l'angle haut droit d'une couronne."""
-    s, w = D.size, D.p.body.frame_w
-    return Pos(s + w, -w) * Rot(0, 0, 90) * _half(D)
+    """Une equerre a sa place dans la plaque a decouper : autour de l'angle haut droit d'une couronne."""
+    return Pos(sheet_size(D), D.size - sheet_size(D)) * Rot(0, 0, 90) * frame_halves(D)[0]
 
 
-def sheet(D: Design, layer: str, kerf: float = 0.0) -> tuple[list, list]:
-    """Plaque de 5 mm "L1" ou "L2" : couronne, panneau du bloc et une equerre de L3.
-
-    Deux pieces voisines partagent leur trait de coupe, dessine une seule fois. Renvoie
-    (contours fermes, lignes ouvertes) : le contour exterieur de l'ensemble couronne + equerre,
-    le panneau (son bord est l'ouverture de la couronne : le trait fait le jeu), puis la ligne
-    qui separe la couronne de l'equerre. ``kerf`` ne decale ici que cette ligne, du cote de
-    l'equerre ; l'export compense les contours fermes.
-    """
-    s, w, k = D.size, D.p.body.frame_w, kerf / 2
-    panel = {"L1": panel_L1, "L2": panel_L2}[layer]
-    line = Polyline((w - k, -k), (s + k, -k), (s + k, s - 2 * w + k))
-    return [_square(D) + half_on_sheet(D), panel(D, shared_contour=True)], [line]
+def sheet(D: Design, layer: str) -> list:
+    """Contours de la plaque de 5 mm "L1" ou "L2" : l'exterieur de la couronne, le panneau du bloc, dont le bord est
+    aussi l'ouverture de la couronne (un seul trait, qui fait le jeu), et une equerre de L3."""
+    return [_square(D), {"L1": panel_L1, "L2": panel_L2}[layer](D, shared_contour=True), half_on_sheet(D)]
 
 
 def _panel_base(D: Design, shared_contour: bool) -> Sketch:
@@ -154,12 +167,22 @@ def panel_L1(D: Design, shared_contour: bool = False) -> Sketch:
     return _panel_base(D, shared_contour) - _circles(D.p.magnets.positions, D.p.magnets.hole_d)
 
 
+def usb_leg_reliefs(D: Design) -> list:
+    """Percages du panneau L2 en face des 4 pattes traversantes de l'USB-C.
+
+    Les pattes s'arretent dans l'epaisseur de la carte, mais leur soudure peut former une goutte cote LED,
+    juste sur la cloison entre deux puits : sans ces trous, le bloc porterait dessus. L1 les recouvre.
+    """
+    legs = [p for p, _ in D.usb_through_pads()[:len(D.USB_LEGS)]]
+    return _circles(legs, D.p.interfaces.usb.leg_relief_d)
+
+
 def panel_L2(D: Design, shared_contour: bool = False) -> Sketch:
-    """Panneau arriere du bloc : puits et trous des vis, rien d'autre.
+    """Panneau arriere du bloc : puits, trous des vis, place des soudures de l'USB-C.
 
     Plein en face des aimants : il fait le fond de leurs trous.
     """
-    return _panel_base(D, shared_contour)
+    return _panel_base(D, shared_contour) - usb_leg_reliefs(D)
 
 
 # ---------------------------------------------------------------- plaque L4
@@ -319,39 +342,27 @@ def pcb_main(D: Design) -> Sketch:
 
 # ---------------------------------------------------------------- facade
 @lru_cache(maxsize=2)
-def _facade_wires(svg_path: str, size: float):
-    """Contours bruts du SVG de facade, tries par role (lettres, points)."""
-    letters, dots = [], []
-    for w in import_svg(svg_path, flip_y=False, align=None):
-        bb = w.bounding_box()
-        if bb.size.X > size * 0.9:  # cadre exterieur
-            continue
-        is_dot = abs(bb.size.X - bb.size.Y) < 0.05 and bb.size.X < 5
-        (dots if is_dot else letters).append(w)
-    return letters, dots
+def _letter_wires(svg_path: str, size: float) -> list:
+    """Contours des lettres du SVG de facade, sans les segments de moins d'un micron qu'il contient."""
+    boxes = [(w, w.bounding_box().size) for w in import_svg(svg_path, flip_y=False, align=None)]
+    frame = lambda s: s.X > size * 0.9                              # contour de la plaque
+    dot = lambda s: abs(s.X - s.Y) < 0.05 and s.X < 5               # points des minutes, traces d'apres design.toml
+    return [w.fix_degenerate_edges(1e-3) for w, s in boxes if not frame(s) and not dot(s)]
 
 
 def facade_openings(D: Design) -> tuple[list, list]:
-    """(lettres, points minutes) sous forme de faces, VUES DE FACE.
-
-    Le SVG source est en miroir (gravure par l'arriere) : on le retourne ici.
-    """
+    """(lettres, points des minutes) a decouper dans la facade, sous forme de faces VUES DE FACE."""
     f = D.p.facade
-    letters, dots = _facade_wires(str(REPO_ROOT / f.svg), D.size)
-
-    def to_face(w):
-        face = Face(w)
-        if f.svg_is_mirrored:
-            face = Pos(D.size, 0) * mirror(face, Plane.YZ)
-        return face
-
-    return [to_face(w) for w in letters], [to_face(w) for w in dots]
+    letters = [Face(w) for w in _letter_wires(str(REPO_ROOT / f.svg), D.size)]
+    if f.svg_is_mirrored:
+        letters = [Pos(D.size, 0) * mirror(face, Plane.YZ) for face in letters]
+    return letters, _circles(D.minute_positions.values(), D.p.minutes.dot_d)
 
 
-def facade(D: Design) -> Sketch:
-    """Facade ajouree (pour le rendu ; en realite la peinture est gravee)."""
+def facade(D: Design) -> Face:
+    """Facade : une plaque pleine ou les lettres et les points des minutes sont a jour."""
     letters, dots = facade_openings(D)
-    return _square(D) - letters - dots
+    return Face(_square(D).face().outer_wire(), [face.outer_wire() for shape in letters + dots for face in shape.faces()])
 
 
 def diffuser(D: Design) -> Sketch:

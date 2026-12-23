@@ -8,18 +8,20 @@ Convention de construction : chaque piece est dessinee dans le plan local
 (x, y horloge) puis extrudee "vers l'arriere" depuis sa face avant.
 
 Groupes de pieces (``Part.group``) :
-  facade   facade, gravure, pastilles d'acier collees au dos
+  facade   facade, pastilles d'acier collees au dos
   block    bloc lumiere : panneaux L1 + L2, aimants, film diffusant
   pcb      la carte et ses composants (posee sur la plaque L4, serree par le bloc)
   body     corps colle : couronnes L1 / L2 / L3, plaque evidee L4, fond
   hardware vis du bloc, cabochons, ecrou et vis de retenue
-  bracket  equerre murale
+  bracket  support mural et ses 4 vis
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
+import numpy as np
 from build123d import (
     Align,
     CenterOf,
@@ -34,6 +36,8 @@ from build123d import (
     Rectangle,
     Rot,
     SlotOverall,
+    Solid,
+    Vector,
     extrude,
 )
 
@@ -48,6 +52,7 @@ C_MDF = (0.80, 0.64, 0.45)          # bloc lumiere
 C_MDF_BODY = (0.68, 0.52, 0.36)     # corps
 C_MDF_BACK = (0.62, 0.47, 0.32)     # fond
 C_MDF_L4 = (0.74, 0.58, 0.40)       # plaque evidee L4
+C_LACQUER = (0.95, 0.95, 0.94)      # laque blanche des faces exterieures
 C_FACADE = (0.04, 0.04, 0.05)
 C_PCB = (0.05, 0.33, 0.20)
 C_LED = (0.96, 0.96, 0.92)
@@ -56,7 +61,6 @@ C_BLACK = (0.12, 0.12, 0.13)
 C_SHIELD = (0.80, 0.80, 0.78)
 C_BRASS = (0.78, 0.62, 0.25)
 C_BRACKET = (0.90, 0.90, 0.88)
-C_WHITE = (0.93, 0.92, 0.88)
 C_FILM = (0.97, 0.97, 0.95)
 C_PRINT = (0.09, 0.09, 0.10)        # pieces imprimees (noir)
 C_BURNT = (0.25, 0.17, 0.10)        # gravure laser dans le MDF
@@ -65,7 +69,8 @@ C_EPOXY = (0.90, 0.72, 0.30)
 # masses volumiques (g/cm3) pour l'estimation de masse
 RHO_MDF = 0.75
 RHO_FR4 = 1.85
-RHO_ACRYLIC = 1.19
+RHO_PMMA = 1.19
+RHO_ALU = 2.70
 RHO_FILM = 1.20                     # film diffusant (polyester / polycarbonate)
 RHO_PRINT = 1.15                    # PLA / PETG imprime, remplissage dense
 RHO_STEEL = 7.85
@@ -89,7 +94,8 @@ class Part:
     group: str                       # facade | block | pcb | body | hardware | bracket
     desc: str = ""
     explode: float = 0.0             # decalage en profondeur pour la vue eclatee
-    density: float = 0.0             # g/cm3 (0 = piece sans masse : gravures)
+    density: float = 0.0             # g/cm3 (0 = sans masse : reperes graves)
+    lacquer: Callable | None = None  # (coins mini, coins maxi, tolerance) de facettes, en mm -> lesquelles sont laquees
     meta: dict = field(default_factory=dict)
 
 
@@ -259,10 +265,10 @@ def retaining_screw(D: Design):
 
 
 # -------------------------------------------------------------- quincaillerie
-def magnets(D: Design):
+def magnets(D: Design, d: float | None = None):
     """Aimants dans les trous du panneau L1, au ras de sa face avant : le film passe devant."""
     m = D.p.magnets
-    disc = Circle(m.d / 2)
+    disc = Circle((d or m.d) / 2)
     return _group([slab(Pos(x, y) * disc, D.d_magnet_front, m.t) for x, y in m.positions], "aimants")
 
 
@@ -279,24 +285,14 @@ def facade_steel(D: Design):
     return _group([slab(disc, D.d_film_front + m.steel_t, m.steel_t) for disc in profiles.facade_steel(D)], "pastilles de facade")
 
 
-def engraving(D: Design, d_face: float, t: float = 0.03):
-    """Lettres + points minutes : pellicule posee sur la face avant de la facade.
-
-    En realite la peinture est gravee au dos de l'acrylique ; on la represente
-    devant pour qu'elle soit lisible sur un corps opaque (rendu, STEP).
-    """
-    letters, dots = profiles.facade_openings(D)
-    return _group([slab(face, d_face + t, t) for face in letters + dots], "gravure")
-
-
 def back_labels(D: Design, t: float = 0.03):
     """Reperes graves (boutons, BOOT / RESET) : pellicule sur la face exterieure du fond."""
     return _group([slab(face, D.d_panel_out, t) for face in profiles.back_labels(D)], "reperes")
 
 
-# ----------------------------------------------------------- equerre murale
+# ------------------------------------------------------------ support mural
 def wall_bracket_solid(D: Design):
-    """Equerre murale 240 x 240 x 20 (geometrie du 'WallFix' v1, sans conges).
+    """Support mural 240 x 240 x 20 (geometrie du 'WallFix' v1, sans conges).
 
     Repere local : (x, y horloge), z = 0 sur la face contre l'horloge, z = t cote mur.
     """
@@ -332,12 +328,22 @@ def wall_bracket_solid(D: Design):
 
 
 def wall_bracket(D: Design):
-    """Equerre murale en place, contre le fond."""
+    """Support mural en place, contre le fond."""
     return at_depth(D.d_panel_out) * wall_bracket_solid(D)
 
 
+def wall_screws(D: Design):
+    """Les 4 vis du support, tete au fond de son logement, coupees au ras du mur."""
+    wb = D.p.wall_bracket
+    k, d, head_h = wb.wall_screw_inset, wb.wall_screw_d - 0.4, 2.5
+    at = [(wb.x + a, wb.y + b) for a in (k, wb.size - k) for b in (k, wb.size - k)]
+    z = D.d_panel_out - wb.wall_screw_cbore_depth                   # fond du logement
+    return _group([s for x, y in at for s in (slab(Pos(x, y) * Circle(wb.wall_screw_cbore_d / 2 - 0.3), z + head_h, head_h),
+                                              slab(Pos(x, y) * Circle(d / 2), z, wb.t - wb.wall_screw_cbore_depth))], "vis murales")
+
+
 def wall_bracket_print(D: Design):
-    """Equerre en position d'impression : face cote mur contre le plateau, centree.
+    """Support en position d'impression : face cote mur contre le plateau, centree.
 
     Les allegements, le trou de serrure et le passage de cable s'ouvrent vers
     le haut ; seul le plafond du logement de tete de vis est un pont.
@@ -348,10 +354,10 @@ def wall_bracket_print(D: Design):
 
 
 # ------------------------------------------------------------------ assemblage
-# decalages de la vue eclatee (de l'avant vers l'arriere). Le corps est montre ouvert : couronnes,
-# plaque L4, ecrou de l'accroche, cabochons, fond.
-X_FACADE, X_FILM, X_SCREWS, X_BLOCK, X_PCB = 172, 156, 144, 128, 104
-X_FRAME, X_L4, X_NUT, X_CAPS, X_FOND = 66, 44, 30, 14, 0
+# decalages de la vue eclatee (de l'avant vers l'arriere). Le corps est montre ouvert : couronnes, ecrou
+# de l'accroche, plaque L4, cabochons, fond. Les aimants et l'ecrou sortent du cote ou ils entrent, devant.
+X_FACADE, X_FILM, X_SCREWS, X_MAGNETS, X_BLOCK, X_PCB = 172, 156, 146, 136, 128, 104
+X_FRAME, X_NUT, X_L4, X_CAPS, X_FOND = 66, 54, 40, 14, 0
 X_HANG, X_BRACKET = -34, -64
 
 
@@ -362,17 +368,24 @@ def build(D: Design, with_bracket: bool = True) -> dict[str, Part]:
     n_screws = len(D.block_screws)
     parts: dict[str, Part] = {}
 
-    def add(name, shape, color, group, desc="", explode=0.0, density=0.0, **meta):
+    def add(name, shape, color, group, desc="", explode=0.0, density=0.0, lacquer=None, **meta):
         shape.label = name
         shape.color = Color(*color)
-        parts[name] = Part(name, shape, color, group, desc, explode, density, meta)
+        parts[name] = Part(name, shape, color, group, desc, explode, density, lacquer, meta)
+
+    # Laque : les chants et le dos de l'horloge, le devant du cadre et du bloc, les parois des puits. Le reste du
+    # MDF est brut.
+    at = np.array([(*p, D.p.grid.well_d / 2) for p in D.cells] + [(*p, D.p.minutes.well_d / 2) for p in D.minute_positions.values()])
+    rim = lambda lo, hi, e: (hi[..., 0] < e) | (lo[..., 0] > D.size - e) | (hi[..., 2] < e) | (lo[..., 2] > D.size - e)
+    front = lambda d: lambda lo, hi, e: lo[..., 1] > d - e
+    back = lambda lo, hi, e: hi[..., 1] < D.d_panel_out + e
+    wells = lambda lo, hi, e: (hi[..., 1] - lo[..., 1] > e) & (
+        np.hypot((lo + hi)[..., None, 0] / 2 - at[:, 0], (lo + hi)[..., None, 2] / 2 - at[:, 1]) < at[:, 2] + e).any(-1)
+    both = lambda a, b: lambda *face: a(*face) | b(*face)
 
     # ------------------------------------------------------------- facade
-    d_face = D.d_facade_back + f.t
-    add("facade", slab(profiles.body_square(D), d_face, f.t), C_FACADE, "facade",
-        f"acrylique {f.t:g} mm peint en noir au dos", explode=X_FACADE, density=RHO_ACRYLIC)
-    add("gravure", engraving(D, d_face), C_WHITE, "facade",
-        "lettres et points graves dans la peinture (representes en face avant)", explode=X_FACADE)
+    add("facade", at_depth(D.d_facade_back + f.t) * Solid.extrude(profiles.facade(D), Vector(0, 0, f.t)), C_FACADE, "facade",
+        f"PMMA noir {f.t:g} mm, lettres et points des minutes decoupes au travers", explode=X_FACADE, density=RHO_PMMA)
     add("pastilles_facade", facade_steel(D), C_METAL, "facade",
         f"{len(mag.positions)} pastilles d'acier d{mag.steel_d:g} x {mag.steel_t:g} collees au dos de la facade",
         explode=X_FACADE - 6, density=RHO_STEEL)
@@ -381,11 +394,12 @@ def build(D: Design, with_bracket: bool = True) -> dict[str, Part]:
     add("diffuseur", slab(profiles.diffuser(D), D.d_film_front, f.diffuser_t), C_FILM, "block",
         f"film diffusant {f.diffuser_t:g} mm entier, colle sur le bloc par-dessus les vis et les aimants", explode=X_FILM, density=RHO_FILM)
     add("L1_bloc", panel_L1_solid(D), C_MDF, "block",
-        f"panneau avant du bloc, MDF {Q['L1'].t:g} mm, {n_screws} fraisures a la main", explode=X_BLOCK, density=RHO_MDF, laser=True)
+        f"panneau avant du bloc, MDF {Q['L1'].t:g} mm, {n_screws} fraisures a la main", explode=X_BLOCK, density=RHO_MDF,
+        lacquer=both(front(Q["L1"].d_front), wells), laser=True)
     add("L2_bloc", slab(profiles.panel_L2(D), Q["L2"].d_front, Q["L2"].t), C_MDF, "block",
-        f"panneau arriere du bloc, MDF {Q['L2'].t:g} mm", explode=X_BLOCK, density=RHO_MDF, laser=True)
+        f"panneau arriere du bloc, MDF {Q['L2'].t:g} mm", explode=X_BLOCK, density=RHO_MDF, lacquer=wells, laser=True)
     add("aimants", magnets(D), C_METAL, "block",
-        f"{len(mag.positions)} aimants d{mag.d:g} x {mag.t:g}", explode=X_BLOCK, density=RHO_MAGNET)
+        f"{len(mag.positions)} aimants d{mag.d:g} x {mag.t:g}", explode=X_MAGNETS, density=RHO_MAGNET)
     add("epoxy_aimants", magnet_glue(D), C_EPOXY, "block",
         f"{D.magnet_glue_t:g} mm d'epoxy derriere chaque aimant", explode=X_BLOCK, density=RHO_EPOXY)
 
@@ -408,14 +422,15 @@ def build(D: Design, with_bracket: bool = True) -> dict[str, Part]:
     # --------------------------------------------------------- corps colle
     for lay in ("L1", "L2"):
         add(f"{lay}_cadre", slab(profiles.frame(D), L[lay].d_front, L[lay].t), C_MDF_BODY, "body",
-            f"couronne du cadre, MDF {L[lay].t:g} mm", explode=X_FRAME, density=RHO_MDF, laser=True)
+            f"couronne du cadre, MDF {L[lay].t:g} mm", explode=X_FRAME, density=RHO_MDF,
+            lacquer=both(rim, front(L["L1"].d_front)), laser=True)
     add("L3_cadre", _group([slab(half, L["L3"].d_front, L["L3"].t) for half in profiles.frame_halves(D)], "L3"), C_MDF_BODY, "body",
-        f"couronne arriere du cadre en deux equerres, MDF {L['L3'].t:g} mm", explode=X_FRAME, density=RHO_MDF, laser=True)
+        f"couronne arriere du cadre en deux equerres emboitees, MDF {L['L3'].t:g} mm", explode=X_FRAME, density=RHO_MDF, lacquer=rim, laser=True)
     add("L4_corps", slab(profiles.plate_L4(D), L["L4"].d_front, L["L4"].t), C_MDF_L4, "body",
         f"cale de fond dans le cadre, MDF {L['L4'].t:g} mm, evidee au droit des composants du dos de la carte",
         explode=X_L4, density=RHO_MDF, laser=True)
     add("fond", back_panel_solid(D), C_MDF_BACK, "body",
-        f"fond plein colle, MDF {bp.t:g} mm", explode=X_FOND, density=RHO_MDF, laser=True)
+        f"fond plein colle, MDF {bp.t:g} mm", explode=X_FOND, density=RHO_MDF, lacquer=both(rim, back), laser=True)
     add("reperes_fond", back_labels(D), C_BURNT, "body",
         "reperes graves sur la face exterieure du fond (boutons, BOOT / RESET)", explode=X_FOND)
     # -------------------------------------------------------- quincaillerie
@@ -428,9 +443,10 @@ def build(D: Design, with_bracket: bool = True) -> dict[str, Part]:
     add("vis_de_retenue", retaining_screw(D), C_METAL, "hardware",
         f"vis M{hg.screw_d:g} x {hg.screw_len:g} (accroche dans le trou de serrure)", explode=X_HANG, density=RHO_STEEL)
     if with_bracket:
-        add("equerre_murale", wall_bracket(D), C_BRACKET, "bracket",
+        add("support_mural", wall_bracket(D), C_BRACKET, "bracket",
             f"{D.p.wall_bracket.size:g} x {D.p.wall_bracket.size:g} x {D.p.wall_bracket.t:g}",
             explode=X_BRACKET, density=RHO_PRINT, printed=True)
+        add("vis_murales", wall_screws(D), C_METAL, "bracket", "4 vis murales", explode=X_BRACKET, density=RHO_STEEL)
     return parts
 
 
@@ -440,7 +456,7 @@ def assembly(parts: dict[str, Part], label: str = "QLOCKTWO") -> Compound:
 
 # ---------------------------------------------------------------------- masse
 def mass_report(parts: dict[str, Part], skip_groups: tuple[str, ...] = ("bracket",)):
-    """Masse estimee de ce qui est suspendu a la vis de retenue (tout sauf l'equerre).
+    """Masse estimee de ce qui est suspendu a la vis de retenue (tout sauf le support mural).
 
     Renvoie (lignes, total_g, centre) : lignes = (nom, volume cm3, masse g),
     centre = (x, y horloge, profondeur d) du centre de gravite.
@@ -468,7 +484,7 @@ def mass_text(D: Design, parts: dict[str, Part]) -> str:
         by_group[parts[name].group] = by_group.get(parts[name].group, 0.0) + grams
     label = {"facade": "facade", "block": "bloc lumiere", "pcb": "carte nue + composants modelises",
              "body": "corps (cadre, L4, fond)", "hardware": "vis, ecrou, cabochons"}
-    lines = ["masse estimee de l'horloge (sans l'equerre murale) :"]
+    lines = ["masse estimee de l'horloge (sans le support mural) :"]
     lines += [f"  {label.get(g, g):<36s} {m:7.0f} g" for g, m in by_group.items()]
     lines.append(f"  {'total':<36s} {total:7.0f} g   (hors cuivre, soudure, petits composants et colle)")
     lines.append(f"  centre de gravite : x = {cx:.1f}, y = {cy:.1f}, d = {cd:.1f} mm "

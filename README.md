@@ -1,14 +1,13 @@
 # QLOCKTWO DIY 45
 
 Réplique personnelle d'une horloge à lettres QLOCKTWO Classic de 45 × 45 cm, en français : carte à ESP32-S3, corps en
-MDF découpé au laser, façade gravée.
+MDF, façade en PMMA ou en métal aux lettres découpées au laser.
 
 **[Présentation et vue éclatée en 3D](https://lefix2.github.io/qlocktwo/)**
 
-![L'horloge au mur, image calculée](site/src/assets/apercu.jpg)
+![L'horloge au mur](site/src/assets/apercu.jpg)
 
-Révision 2.10 : mécanique et carte dessinées et contrôlées, encore jamais fabriquées. Le programme de l'ESP32 reste à
-écrire.
+Révision 2.13 : conception terminée et contrôlée, premier exemplaire à fabriquer, programme de l'ESP32 à écrire.
 
 | Où | Quoi |
 |---|---|

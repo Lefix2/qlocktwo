@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Horloge à lettres 45 × 45 cm, réplique personnelle de la QLOCKTWO Classic</title>
-<meta name="description" content="Une horloge à lettres en français, à fabriquer soi-même : carte électronique ESP32-S3, corps en MDF découpé au laser, façade gravée. Plans et fichiers publiés.">
+<title>Horloge à lettres 45 × 45 cm, réplique personnelle de la QLOCKTWO Classic</title>
+<meta name="description" content="Réplique personnelle de la QLOCKTWO Classic, en français. Vue éclatée en 3D, plans cotés et fichiers de fabrication en libre accès.">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="fr_FR">
-<meta property="og:title" content="Une horloge à lettres, à fabriquer soi-même">
-<meta property="og:description" content="Réplique personnelle de la QLOCKTWO Classic : vue éclatée en 3D, plans cotés et fichiers de fabrication.">
+<meta property="og:title" content="L’heure en toutes lettres">
+<meta property="og:description" content="Réplique personnelle de la QLOCKTWO Classic, en français. Vue éclatée, plans cotés et fichiers de fabrication.">
 <meta property="og:url" content="{{site}}">
 <meta property="og:image" content="{{site}}assets/apercu.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -36,75 +36,84 @@
   <div class="vue">
     <canvas aria-hidden="true"></canvas>
     <ul class="reperes" aria-hidden="true">
+      <li data-piece="support"><b>Support mural</b> impression 3D</li>
       <li data-piece="fond"><b>Fond</b> MDF {{t3}} mm</li>
       <li data-piece="cale"><b>Cale</b> MDF {{t3}} mm</li>
       <li data-piece="cadre"><b>Cadre</b> MDF {{t_cadre}} mm</li>
-      <li data-piece="carte"><b>Carte</b> {{n_led}} LED</li>
+      <li data-piece="carte"><b>Carte</b> {{n_led}} LED</li>
       <li data-piece="bloc"><b>Bloc lumière</b> MDF {{t_bloc}} mm</li>
       <li data-piece="film"><b>Film</b> {{t_film}} mm</li>
-      <li data-piece="facade"><b>Façade</b> acrylique {{t_facade}} mm</li>
+      <li data-piece="facade"><b>Façade</b> PMMA ou métal</li>
     </ul>
   </div>
 
   <div class="recit">
   <section id="accueil" class="pas" data-pose="accueil">
     <div>
-      <h1>Une horloge à lettres, à fabriquer <span>soi-même</span></h1>
-      <p>Réplique personnelle de la QLOCKTWO Classic de {{taille_cm}} cm, en français. La carte électronique, le corps en MDF et la façade gravée ont été redessinés, et tous les fichiers sont publiés.</p>
-      <p class="liens"><a href="#eclate">Ouvrir l'horloge</a> <a href="plans_cotes.pdf">Plans cotés (PDF)</a></p>
-    </div>
-    <p class="note">Image calculée d'après les plans : la première reste à fabriquer. <span class="vivant">Elle affiche l'heure de votre appareil.</span></p>
-  </section>
-
-  <section id="eclate" class="pas" data-pose="eclate">
-    <div>
-      <h2>De la façade au mur</h2>
-      <p>Comme l'originale, elle s'ouvre par l'avant. Les {{n_vis}} vis du bloc lumière finissent dans l'épaisseur du bois : on n'en voit aucune, ni devant, ni derrière.</p>
-      <p class="aide vivant">Faites glisser l'horloge pour la tourner.</p>
+      <h1>L’heure en toutes lettres</h1>
+      <p>Réplique personnelle de la QLOCKTWO Classic de {{taille_cm}} cm, en version française. La mécanique et l’électronique ont été redessinées pour ce projet. Les plans et les fichiers de fabrication sont en libre accès.</p>
+      <p class="liens"><a href="#facade">Ouvrir l’horloge</a> <a href="plans_cotes.pdf">Plans cotés (PDF)</a></p>
     </div>
   </section>
 
-  <section class="pas" data-pose="facade">
+  <section id="facade" class="pas" data-pose="facade">
     <div>
       <h2>Façade</h2>
-      <p>Une plaque d'acrylique de {{t_facade}} mm, peinte en noir au dos ; les lettres sont gravées dans la peinture. {{n_aimants}} aimants la retiennent à travers le film diffusant : elle se retire à la main.</p>
+      <p>Les lettres sont découpées au laser dans une plaque de PMMA noir ou de métal. Un film diffusant, placé derrière, adoucit la lumière des LED. La plaque tient par {{n_aimants}} aimants en néodyme et se retire à la main.</p>
     </div>
   </section>
 
   <section class="pas" data-pose="bloc">
     <div>
       <h2>Bloc lumière</h2>
-      <p>Deux panneaux de MDF collés, percés de {{n_lettres}} puits de {{d_puits}} mm. Chaque LED reste dans le sien et n'éclaire que sa lettre.</p>
+      <p>Deux panneaux de MDF collés sont percés de {{n_lettres}} puits, un par lettre. Au fond de chacun, une LED n’éclaire que sa lettre. Les mots se détachent nettement, sans lueur autour.</p>
     </div>
   </section>
 
   <section class="pas" data-pose="carte">
     <div>
       <h2>Carte</h2>
-      <p>Une seule carte de {{carte}} mm de côté porte les {{n_led}} LED devant et toute l'électronique au dos. Le bloc lumière la serre contre le corps : elle n'a pas de vis à elle.</p>
+      <p>Un circuit imprimé de {{carte}} mm, d’un seul tenant, porte les {{n_led}} LED à l’avant et l’électronique au dos. Le bloc lumière le plaque contre le corps et suffit à le maintenir.</p>
     </div>
   </section>
 
   <section class="pas" data-pose="corps">
     <div>
       <h2>Corps</h2>
-      <p>Un cadre de {{cadre}} mm de large, une cale évidée au droit des composants et un fond plein, collés ensemble. Au dos, une vis M{{vis_mur}} s'accroche à une équerre imprimée en 3D, fixée au mur.</p>
+      <p>Un cadre fin de {{cadre}} mm et son fond forment une caisse en MDF, collée puis laquée. La prise USB-C, les boutons et le capteur de lumière sont au dos.</p>
     </div>
   </section>
+
+  <section class="pas" data-pose="support">
+    <div>
+      <h2>Support mural</h2>
+      <p>Imprimé en 3D, il se fixe au mur par quatre vis. L’horloge s’y accroche comme un tableau, à deux centimètres du mur, ce qui laisse passer le câble.</p>
+    </div>
+  </section>
+
+  <section id="eclate" class="pas" data-pose="eclate">
+    <div>
+      <h2>Vue éclatée</h2>
+      <p>L’horloge s’ouvre par l’avant, comme l’originale. {{n_vis}} vis cachées sous le film tiennent l’ensemble.</p>
+      <p class="aide vivant">Faites glisser l’horloge pour la tourner.</p>
+    </div>
+  </section>
+
+  <section class="pas vivant" data-pose="fermee" aria-hidden="true"></section>
   </div>
 </div>
 
 <section id="electronique" class="bande">
   <figure>
   <img class="photo" src="assets/carte_photo.webp" width="2000" height="1250" loading="lazy" alt="Dos de la carte : le module ESP32-S3, son antenne au-dessus d'une découpe, la pile et les quatre boutons.">
-  <figcaption>Dos de la carte, image calculée à partir du projet KiCad.</figcaption>
+  <figcaption>Dos de la carte, d’après le projet KiCad.</figcaption>
   </figure>
   <div class="page colonnes">
     <h2>Électronique</h2>
     <div>
-      <p>Le module ESP32-S3 apporte le Wi-Fi et le Bluetooth. Une horloge temps réel garde l'heure sur pile, un capteur placé au dos mesure la lumière de la pièce, et quatre boutons servent aux réglages.</p>
-      <p>Une prise USB-C alimente l'horloge et sert à la programmer. La carte peut lire le courant que la source annonce, pour ne pas lui en demander plus.</p>
-      <p>Les {{n_composants}} composants se posent sur les deux faces chez JLCPCB, à partir des fichiers du dépôt.</p>
+      <p>Un ESP32-S3 pilote l’horloge et la relie au Wi-Fi et au Bluetooth. Une pile garde l’heure pendant les coupures de courant, un capteur mesure la lumière de la pièce et quatre boutons servent aux réglages.</p>
+      <p>La même prise USB-C alimente l’horloge et sert à la programmer. La carte mesure ce que le chargeur peut fournir, pour ne jamais lui en demander plus.</p>
+      <p>Les {{n_composants}} composants sont soudés sur les deux faces par JLCPCB, à partir des fichiers du projet.</p>
       <p class="liens"><a href="schema.pdf">Schéma (PDF)</a> <a href="{{depot}}/tree/main/pcb">Projet KiCad</a></p>
     </div>
   </div>
@@ -113,22 +122,22 @@
 <section id="fabrication" class="page">
   <div class="colonnes">
     <h2>Fabrication</h2>
-    <p>Tout le bois tient dans quatre plaques de {{plaque}} mm, deux de {{t5}} mm et deux de {{t3}} mm. Le cadre et le bloc lumière se découpent l'un dans l'autre : le trait du laser fait le jeu entre les deux.</p>
+    <p>Toutes les pièces en bois tiennent dans quatre plaques de {{plaque}} mm. Le bloc lumière est découpé au centre du cadre, et l’épaisseur du trait de laser donne le jeu qu’il faut entre les deux. À l’arrière, le cadre est assemblé à queue d’aronde.</p>
   </div>
   <ul class="plaques">
     <li>{{dessin_1}}<h3>Plaque 1, MDF {{t5}} mm</h3><p>Avant du cadre et du bloc lumière</p></li>
     <li>{{dessin_2}}<h3>Plaque 2, MDF {{t5}} mm</h3><p>Milieu du cadre, arrière du bloc</p></li>
-    <li>{{dessin_3}}<h3>Plaque 3, MDF {{t3}} mm</h3><p>Cale, vue de l'arrière</p></li>
-    <li>{{dessin_4}}<h3>Plaque 4, MDF {{t3}} mm</h3><p>Fond, vu de l'arrière</p></li>
+    <li>{{dessin_3}}<h3>Plaque 3, MDF {{t3}} mm</h3><p>Cale, vue de l’arrière</p></li>
+    <li>{{dessin_4}}<h3>Plaque 4, MDF {{t3}} mm</h3><p>Fond, vu de l’arrière</p></li>
   </ul>
   <table>
-    <thead><tr><th scope="col">À faire faire</th><th scope="col">Comment</th><th scope="col">Fichiers</th></tr></thead>
+    <thead><tr><th scope="col">Pièces</th><th scope="col">Fabrication</th><th scope="col">Fichiers</th></tr></thead>
     <tbody>
-      <tr><th scope="row">Bois</th><td>Découpe laser, puis collage</td><td><a href="{{depot}}/tree/main/mech/exports/laser">DXF</a></td></tr>
-      <tr><th scope="row">Façade</th><td>Acrylique peint au dos, gravé au laser</td><td><a href="{{depot}}/blob/main/{{svg_facade}}">SVG</a></td></tr>
-      <tr><th scope="row">Carte</th><td>Fabrication et montage par JLCPCB</td><td><a href="{{depot}}/tree/main/pcb/main/fab">Gerber, nomenclature, placement</a></td></tr>
-      <tr><th scope="row">Équerre, cabochons</th><td>Impression 3D</td><td><a href="{{depot}}/tree/main/mech/exports/stl">STL</a></td></tr>
-      <tr><th scope="row">Assemblage</th><td>Quincaillerie et ordre de montage</td><td><a href="{{depot}}/blob/main/docs/montage.md">Guide</a>, <a href="plans_cotes.pdf">plans cotés</a></td></tr>
+      <tr><th scope="row">Corps et bloc lumière</th><td>MDF découpé au laser, collé, laqué</td><td><a href="{{depot}}/tree/main/mech/exports/laser">DXF</a></td></tr>
+      <tr><th scope="row">Façade</th><td>PMMA ou métal découpé au laser</td><td><a href="{{depot}}/blob/main/mech/exports/laser/facade.dxf">DXF</a></td></tr>
+      <tr><th scope="row">Carte</th><td>Circuit imprimé et assemblage par JLCPCB</td><td><a href="{{depot}}/tree/main/pcb/main/fab">Gerber, nomenclature, placement</a></td></tr>
+      <tr><th scope="row">Support mural, boutons</th><td>Impression 3D</td><td><a href="{{depot}}/tree/main/mech/exports/stl">STL</a></td></tr>
+      <tr><th scope="row">Montage</th><td>Quincaillerie et étapes</td><td><a href="{{depot}}/blob/main/docs/montage.md">Guide</a>, <a href="plans_cotes.pdf">plans cotés</a></td></tr>
     </tbody>
   </table>
 </section>
@@ -136,10 +145,10 @@
 <section id="caracteristiques" class="page">
   <h2>Caractéristiques</h2>
   <dl>
-    <div><dt>Dimensions</dt><dd>{{cote}} × {{cote}} × {{epaisseur}} mm, {{epaisseur_mur}} mm avec l'équerre</dd></div>
-    <div><dt>Masse</dt><dd>{{masse}} kg (calculée)</dd></div>
-    <div><dt>Affichage</dt><dd>{{n_lettres}} caractères, l'heure toutes les cinq minutes, et un point par minute dans les angles</dd></div>
-    <div><dt>Éclairage</dt><dd>{{n_led}} LED {{led}}, pilotées une par une</dd></div>
+    <div><dt>Dimensions</dt><dd>{{cote}} × {{cote}} × {{epaisseur}} mm, {{epaisseur_mur}} mm avec le support mural</dd></div>
+    <div><dt>Masse</dt><dd>{{masse}} kg environ</dd></div>
+    <div><dt>Affichage</dt><dd>L’heure de cinq en cinq minutes, et un point allumé dans un angle pour chaque minute de plus</dd></div>
+    <div><dt>Éclairage</dt><dd>{{n_led}} LED {{led}}, pilotées une à une</dd></div>
     <div><dt>Contrôleur</dt><dd>ESP32-S3, Wi-Fi et Bluetooth LE</dd></div>
     <div><dt>Alimentation</dt><dd>USB-C, 5 V</dd></div>
     <div><dt>Avancement</dt><dd>Révision {{revision}} : {{etat}}</dd></div>
@@ -148,8 +157,8 @@
 </main>
 
 <footer class="page">
-  <p>QLOCKTWO est une marque de Biegert &amp; Funk. Ce projet personnel n'a aucun lien avec elle et ne vend rien.</p>
-  <p>Salon : <a href="https://polyhaven.com/a/reading_room">Reading Room</a>, Poly Haven (CC0). Police : <a href="fonts/OFL.txt">D-DIN</a>, Datto (OFL). 3D : <a href="https://threejs.org">three.js</a> (MIT).</p>
+  <p>QLOCKTWO est une marque de Biegert &amp; Funk. Ce projet personnel, sans but commercial, n’a aucun lien avec elle.</p>
+  <p>Salon : <a href="https://polyhaven.com/a/brown_photostudio_04">Brown Photostudio 04</a>, Poly Haven (CC0). Police : <a href="fonts/OFL.txt">D-DIN</a>, Datto (OFL). 3D : <a href="https://threejs.org">three.js</a> (MIT).</p>
 </footer>
 </body>
 </html>

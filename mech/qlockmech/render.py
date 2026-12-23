@@ -17,7 +17,8 @@ import numpy as np
 import pyvista as pv
 
 from .design import Design
-from .parts import Part
+from .parts import C_LACQUER, Part
+
 
 def _save_png(img, out: Path, tries: int = 8) -> None:
     """Ecrit le PNG ; reessaie si le fichier est momentanement verrouille (apercu, synchro...)."""
@@ -38,6 +39,7 @@ UP_CLOCK = (0.0, 0.0, -1.0)
 UP_FRONT = (0.0, 1.0, 0.0)
 BACKGROUND = "white"
 EDGE_COLOR = (0.13, 0.13, 0.15)
+EDGE_ON_BLACK = (0.62, 0.62, 0.60)       # sur une piece noire : les lettres de la facade
 
 
 def to_mesh(shape, tol: float = 0.05, ang: float = 0.25) -> pv.PolyData:
@@ -127,22 +129,30 @@ class Scene:
             if dy:
                 mesh = mesh.translate((0.0, dy, 0.0), inplace=False)
             shaded = mesh.compute_normals(split_vertices=True, feature_angle=35.0, auto_orient_normals=False)
-            pl.add_mesh(
-                shaded,
-                color=(tint or {}).get(name, part.color),
-                smooth_shading=True,
-                opacity=opacity.get(name, 1.0),
-                ambient=0.30,
-                diffuse=0.75,
-                specular=0.10,
-                specular_power=18,
-            )
+            coats = [(shaded, (tint or {}).get(name, part.color))]
+            if part.lacquer:
+                shaded = shaded.triangulate()          # la coupe laisse des polygones
+                corners = shaded.points[shaded.faces.reshape(-1, 4)[:, 1:]] - (0.0, dy, 0.0)
+                white = part.lacquer(corners.min(1), corners.max(1), 0.01)
+                coats = [(shaded.extract_cells(np.nonzero(w)[0]), c) for w, c in ((~white, coats[0][1]), (white, C_LACQUER)) if w.any()]
+            for piece, color in coats:
+                pl.add_mesh(
+                    piece,
+                    color=color,
+                    smooth_shading=True,
+                    opacity=opacity.get(name, 1.0),
+                    ambient=0.30,
+                    diffuse=0.75,
+                    specular=0.10,
+                    specular_power=18,
+                )
             if edges:
                 fe = mesh.extract_feature_edges(
                     feature_angle=35.0, boundary_edges=True, non_manifold_edges=False, manifold_edges=False
                 )
                 if fe.n_points:
-                    pl.add_mesh(fe, color=EDGE_COLOR, line_width=1.0, opacity=0.6)
+                    dark = max(part.color) < 0.15
+                    pl.add_mesh(fe, color=EDGE_ON_BLACK if dark else EDGE_COLOR, line_width=1.0, opacity=1.0 if dark else 0.6)
         if labels:
             pl.add_point_labels(
                 np.array([pt for _, pt in labels], dtype=float), [txt for txt, _ in labels],
@@ -176,8 +186,8 @@ def sheets_view(D: Design, out: Path) -> Path:
     from . import parts as pm
     from . import profiles
 
-    L, s, fw = D.layers, D.size, D.p.body.frame_w
-    dx, dy = s + fw + 25.0, s + fw + 22.0        # pas entre deux plaques : place du titre au-dessus de chacune
+    L, s, fw, full = D.layers, D.size, D.p.body.frame_w, profiles.sheet_size(D)
+    dx, dy = full + 25.0, full + 22.0            # pas entre deux plaques : place du titre au-dessus de chacune
     groups = {}
 
     def lay(name, sketch, color, col, row):
@@ -194,11 +204,11 @@ def sheets_view(D: Design, out: Path) -> Path:
     at = lambda col, row, x, y: (col * dx + x, 5.0, row * dy + y)         # coin bas gauche d'une legende
     labels = []
     for col, layer in enumerate(("L1", "L2")):
-        labels += [(f"plaque {col + 1} : MDF {L[layer].t:g}, {s + fw:g} x {s + fw:g}", at(col, 0, 0.0, -fw - 3.0)),
+        labels += [(f"plaque {col + 1} : MDF {L[layer].t:g}, {full:g} x {full:g}", at(col, 0, 0.0, s - full - 3.0)),
                    (f"panneau {layer} du bloc", at(col, 0, 80.0, s - 55.0)), (f"couronne {layer}", at(col, 0, 40.0, s)),
-                   ("demi-couronne L3", at(col, 0, s - 110.0, 0.0))]
+                   ("equerre L3", at(col, 0, s - 90.0, s - full + fw))]
     labels += [(f"plaque 3 : L4, MDF {L['L4'].t:g}", at(0, 1, fw, fw - 3.0)), (f"plaque 4 : fond, MDF {D.p.back_panel.t:g}", at(1, 1, 0.0, -3.0))]
-    x0, x1, y0, y1 = -12.0, dx + s + fw + 12.0, -fw - 24.0, dy + s + 12.0
+    x0, x1, y0, y1 = -12.0, dx + full + 12.0, s - full - 24.0, dy + s + 12.0
     cx, cy, h = (x0 + x1) / 2, (y0 + y1) / 2, y1 - y0
     return Scene(groups).render(out, position=(cx, 900.0, cy), focal=(cx, 0.0, cy), up=UP_CLOCK, size=(2000, round(2000 * h / (x1 - x0))),
                                 parallel_scale=h / 2, labels=labels, font_size=24)
@@ -221,7 +231,7 @@ def standard_views(scene: Scene, D: Design, outdir: Path, only: tuple[str, ...] 
     mid = (s / 2, -D.body_t / 2, s / 2)
     P = scene.parts
     group = lambda *names: tuple(k for k, v in P.items() if v.group in names)
-    bracket, screw = ("equerre_murale",), ("vis_de_retenue",)
+    bracket, screw = group("bracket"), ("vis_de_retenue",)
     facade = group("facade")
     i = D.p.interfaces
     f, L, Q, wb, blk, bp, pm = D.p.facade, D.layers, D.panels, D.p.wall_bracket, D.p.block, D.p.back_panel, D.p.pcb.main
@@ -239,16 +249,16 @@ def standard_views(scene: Scene, D: Design, outdir: Path, only: tuple[str, ...] 
         return (x, D.d_pcb_back - z, y)
 
     # ------------------------------------------------------- vues d'ensemble
-    r("01_avant.png", **_cam((0.45, 1.0, -0.35), mid), hide=bracket + screw, zoom=1.25)
+    r("01_avant.png", **_cam((0.2, 1.0, -0.16), mid), hide=bracket + screw, zoom=1.25)      # presque de face : on voit le film au fond des lettres
     r("02_arriere.png", **_cam((-0.45, -1.0, -0.35), mid), hide=bracket, zoom=1.25)
-    r("03_arriere_equerre.png", **_cam((-0.55, -1.0, -0.4), mid), zoom=1.25)
+    r("03_arriere_support.png", **_cam((-0.55, -1.0, -0.4), mid), zoom=1.25)
     # facade retiree : film diffusant (translucide), entier, colle sur le bloc par-dessus les 16 vis et
     # les 8 aimants, bloc dans son cadre (le film est avance de 0.4 mm : sa face arriere, confondue avec la face avant
     # du bloc, scintillerait a travers la face avant translucide)
     r("04_facade_retiree.png", **_cam((0.45, 1.0, -0.35), mid), hide=bracket + screw + facade, zoom=1.25,
       opacity={"diffuseur": 0.45}, shift={"diffuseur": 0.4})
-    # eclate, de l'arriere vers l'avant : equerre, vis d'accroche, fond, cabochons, ecrou de l'accroche,
-    # plaque L4, couronnes du cadre, carte unique, bloc, vis, film, facade
+    # eclate, de l'arriere vers l'avant : support mural, vis d'accroche, fond, cabochons, plaque L4, ecrou de
+    # l'accroche, couronnes du cadre, carte unique, bloc, aimants, vis, film, facade
     k_x = 2.2
 
     def layer_pt(part, dz=-14.0, near=False):
@@ -261,10 +271,12 @@ def standard_views(scene: Scene, D: Design, outdir: Path, only: tuple[str, ...] 
       size=(2400, 1600), zoom=1.12, font_size=21, labels=[
           ("facade", layer_pt("facade")), ("film diffusant", layer_pt("diffuseur", -40.0)), (f"{n_screws} vis a bois {blk.screw_d:g} x {blk.screw_len:g}", layer_pt("vis_bloc", -16.0)),
           ("bloc lumiere", layer_pt("L1_bloc")), ("carte unique", layer_pt("pcb_principal", -36.0)),
+          (f"{len(mag.positions)} aimants d{mag.d:g} x {mag.t:g}", (372.0, k_x * P["aimants"].explode, 474.0)),
+          (f"ecrou M{hg.screw_d:g}", (hg.x - 6.0, D.d_pcb_back + k_x * P["ecrou_de_retenue"].explode, hg.y + 26.0)),
           (f"corps : cadre {' + '.join(f'{c.t:g}' for c in D.crowns.values())}", layer_pt("L2_cadre", -36.0)),
           ("corps : cale de fond L4 (dans le cadre)", layer_pt("L4_corps", -9.0, near=True)),
           ("corps : fond", layer_pt("fond", -9.0, near=True)),
-          ("equerre murale", layer_pt("equerre_murale", -9.0, near=True))])
+          ("support mural", layer_pt("support_mural", -9.0, near=True))])
     # corps pret a recevoir la carte, vu de l'avant : la plaque L4 au fond du cadre, ses evidements et
     # ses 16 avant-trous, l'ecrou de l'accroche murale et les cabochons
     p_in = min(D.inner_screws, key=lambda p: (p[1], p[0]))
@@ -348,14 +360,14 @@ def standard_views(scene: Scene, D: Design, outdir: Path, only: tuple[str, ...] 
             (f"fond MDF {bp.t:g}", a, d_bp, "g"),
         ]
 
-    # capteur de lumiere et accroche murale (ecrou, vis, equerre), sur l'axe vertical
+    # capteur de lumiere et accroche murale (ecrou, vis, support), sur l'axe vertical
     ya, yb = 90.0, 170.0
     d_wall = D.d_panel_out - wb.t
     section("09_coupe_accroche.png", (s / 2, 0.0), AX, ya, yb, d_wall - 8.5, stack_labels(ya + 0.8, yb - 17.5) + [
         (f"carte {pm.t:g}", yb - 8.0, pcb_mid, "g"),
         ("LED WS2812B", D.row_y(1) + 3.6, D.d_pcb_front + 4.0, "g"),
         (f"capteur VEML7700 sous un trou d{i.als.hole_d:g}", i.als.y, below - 0.6, "c"),
-        ("equerre murale", wb.y + 0.4, d_wall + 6.0, "g"),
+        ("support mural", wb.y + 0.4, d_wall + 6.0, "g"),
         (f"plaque {wb.keyhole_plate_t:g}", hg.y + wb.keyhole_slot_d / 2 + 0.8, D.d_panel_out - wb.keyhole_plate_t / 2, "g"),
         (f"ecrou M{hg.screw_d:g} bas emmanche dans L4, en appui sur le fond : la vis le tire vers le mur", hg.y, d_wall - 2.6, "c"),
         (f"vis M{hg.screw_d:g} x {hg.screw_len:g} : {k.engaged:.1f} mm en prise, bout a {k.z_tip:.1f} mm de la carte", hg.y, d_wall - 5.8, "c"),

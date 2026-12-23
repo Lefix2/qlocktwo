@@ -2,7 +2,7 @@
 
     uv run --no-project --with opencv-python-headless --with numpy python site/outils/decor.py
 
-A relancer seulement pour changer de decor (photo dans salon.py) : le resultat ne depend pas de
+A relancer seulement pour changer de decor : le resultat ne depend pas de
 l'horloge. Ecrit dans site/src/assets/ :
 
   salon.hdr    lumiere de la piece (512 x 256), tournee dans le repere de la scene
@@ -18,12 +18,13 @@ from salon import photo
 OUT = pathlib.Path(__file__).resolve().parents[1] / "src" / "assets"
 
 # La bande couvre ces lacets (degres) et ces tangentes de hauteur ; scene.js relit les memes valeurs.
-YAW0, YAW1, TAN = -50.0, 200.0, 1.1
-PX_PER_DEG, BLUR_DEG, EXPOSURE = 16, 1.8, 0.0
-# Balance des blancs : ce pan de mur (lacet, tangente de hauteur) devient presque neutre.
-WHITE_AT, WHITE = (-8.0, 0.12), (1.0, 0.985, 0.955)
-# Lacet de la photo vu dans la direction du mur (-Z) : la piece visible derriere le mur est a droite.
-YAW_AT_WALL = -13.0
+YAW0, YAW1, TAN = -150.0, 100.0, 1.1
+PX_PER_DEG, BLUR_DEG, EXPOSURE = 16, 1.8, 1.4
+# Lacet de la photo vu dans la direction du mur (-Z) : le salon est a droite, les fenetres dans le dos et a gauche.
+YAW_AT_WALL = -161.0
+# Eclairement du mur par la piece (rouge, vert, bleu) : il fixe la balance des blancs et l'exposition. La fenetre qui
+# porte les ombres s'y ajoute (scene.js).
+WALL_LIGHT = (0.43, 0.42, 0.40)
 
 
 def disc_blur(img: np.ndarray, r: float) -> np.ndarray:
@@ -39,6 +40,14 @@ def disc_blur(img: np.ndarray, r: float) -> np.ndarray:
     return np.maximum(out[k:-k, k:-k], 0).astype(np.float32)
 
 
+def wall_light(env: np.ndarray) -> np.ndarray:
+    """Eclairement (sur pi) du mur de l'horloge, qui regarde a l'oppose de ``YAW_AT_WALL``."""
+    e = cv2.resize(env, (720, 360), interpolation=cv2.INTER_AREA)
+    lat, yaw = np.meshgrid((0.5 - (np.arange(360) + 0.5) / 360) * np.pi, ((np.arange(720) + 0.5) / 720 - 0.5) * 2 * np.pi, indexing="ij")
+    facing = np.maximum(-np.cos(lat) * np.cos(yaw - np.radians(YAW_AT_WALL)), 0)
+    return (e * (facing * np.cos(lat))[..., None]).sum((0, 1)) * (np.pi / 360) ** 2 / np.pi
+
+
 def develop(x: np.ndarray, ev: float) -> np.ndarray:
     """Exposition puis courbe filmique, vers du sRGB 8 bits."""
     x = x * 0.6 * 2.0**ev
@@ -47,11 +56,9 @@ def develop(x: np.ndarray, ev: float) -> np.ndarray:
 
 
 def main():
-    env = cv2.imread(str(photo()), cv2.IMREAD_ANYDEPTH | cv2.IMREAD_COLOR).astype(np.float32)
+    env = cv2.imread(str(photo("brown_photostudio_04")), cv2.IMREAD_ANYDEPTH | cv2.IMREAD_COLOR).astype(np.float32)
     h, w = env.shape[:2]
-    cx, cy = int((WHITE_AT[0] / 360 + 0.5) * w), int((0.5 - np.arctan(WHITE_AT[1]) / np.pi) * h)
-    ref = env[cy - 60:cy + 60, cx - 60:cx + 60].mean((0, 1))
-    env *= np.float32(WHITE[::-1]) / ref * ref.mean()
+    env *= np.float32(WALL_LIGHT[::-1] / wall_light(env))
     OUT.mkdir(parents=True, exist_ok=True)
 
     # lumiere : glTF/three.js place la direction -Z au quart de l'image

@@ -9,17 +9,18 @@ import math
 import re
 from dataclasses import dataclass
 
-from build123d import Circle, Pos, Rectangle, SlotOverall
+import numpy as np
+from build123d import Circle, Kind, Pos, Rectangle, SlotOverall, offset
 
 from . import profiles
 from .design import REPO_ROOT, Box, Design
-from .parts import RHO_ACRYLIC, RHO_STEEL, SERVICE_SWITCH_SIZE, Part
+from .parts import RHO_ALU, RHO_PMMA, RHO_STEEL, SERVICE_SWITCH_SIZE, Part
 
 # hauteur maximale des petits composants (0402, pattes, soudures) autour des boutons
 SMALL_PARTS_H = 0.6
 
 # tenue de l'accroche murale : valeurs prudentes, faute d'essai publie sur du MDF de 3 mm
-CLOCK_KG = 3.6                 # modele (parts.mass_text) + cuivre, soudure, petits composants, colle
+CLOCK_KG = 4.0                 # modele (parts.mass_text), facade en aluminium, + cuivre, soudure, petits composants, colle
 MDF_BEARING = 30.0             # MPa, rupture en pression locale autour de la vis et de l'ecrou
 MDF_PUNCH = 3.0                # MPa, cisaillement du fond sur le pourtour de l'ecrou
 GLUE_SHEAR = 1.0               # MPa, colle et fibres sur les flancs de l'ecrou
@@ -27,10 +28,10 @@ GLUE_SHEAR = 1.0               # MPa, colle et fibres sur les flancs de l'ecrou
 # vis a bois dans la face du MDF : arrachement par mm2 de (diametre x longueur), ordre de grandeur
 MDF_WITHDRAWAL = 15.0          # N/mm2
 
-# traction d'un aimant 19.7 x 4.5 a travers le film, sur une pastille d'acier de 30 x 0.3, en N. Calcul de
+# traction d'un aimant en neodyme de 19.7 x 4.5 a travers le film, sur une pastille d'acier de 30 x 0.3, en N. Calcul de
 # champ axisymetrique (acier sature compris), pas une mesure ; le meme calcul donne 77 N pour un disque N42
 # de 20 x 5 sur acier epais, annonce entre 63 et 81 N par les vendeurs
-MAGNET_PULL = {"neodyme": 11.7, "ferrite": 3.6}
+MAGNET_PULL = 11.7
 FILM_FRICTION = 0.25           # acier sur film plastique, a sec
 
 
@@ -108,14 +109,50 @@ def _interference(a, b) -> float:
         return float("nan")
 
 
+# ------------------------------------------------------------------- facade
+def letter_web(D: Design) -> tuple[float, str]:
+    """(largeur, lettre) du pont le plus etroit laisse dans la facade entre deux bords d'une meme lettre."""
+    cells: dict[int, list] = {}
+    for face in (f for shape in profiles.facade_openings(D)[0] for f in shape.faces()):
+        c = face.bounding_box().center()
+        cells.setdefault(min(range(len(D.cells)), key=lambda k: _dist(D.cells[k], (c.X, c.Y))), []).append(face)
+    best, seen = (math.inf, ""), set()
+    for k, faces in sorted(cells.items()):
+        letter = D.letter(k % D.p.grid.cols, k // D.p.grid.cols)
+        if letter in seen:
+            continue
+        seen.add(letter)
+        at, out, wire, along = [], [], [], []
+        for w, face in enumerate(faces):                            # bord echantillonne tous les 0,2 mm, normale vers la plaque
+            edge = face.outer_wire()
+            n = math.ceil(edge.length / 0.2)
+            p = np.array([(q.X, q.Y) for q in (edge @ (i / n) for i in range(n))])
+            t = np.roll(p, -1, 0) - np.roll(p, 1, 0)
+            turn = np.sign(np.sum(p[:, 0] * np.roll(p[:, 1], -1) - np.roll(p[:, 0], -1) * p[:, 1]))
+            at.append(p)
+            out.append(turn * np.column_stack([t[:, 1], -t[:, 0]]) / np.linalg.norm(t, axis=1, keepdims=True))
+            wire.append(np.full(n, w))
+            along.append(np.arange(n) / n * edge.length)
+        at, out, wire, along = map(np.concatenate, (at, out, wire, along))
+        span = at[None] - at[:, None]
+        gap = np.linalg.norm(span, axis=2) + 1e-9
+        facing = np.einsum("ijk,ik->ij", span, out) / gap
+        length = np.array([f.outer_wire().length for f in faces])[wire]
+        run = np.abs(along[:, None] - along[None])
+        far = (wire[:, None] != wire[None]) | (np.minimum(run, length[:, None] - run) > 8.0)     # pas les deux cotes d'un angle
+        gap = np.where((facing > 0.7) & (facing.T > 0.7) & far, gap, math.inf).min()
+        best = min(best, (float(gap), letter))
+    return best
+
+
 # ---------------------------------------------------------- accroche murale
 def hang_strength(D: Design) -> tuple[float, float, float]:
     """(charge verticale de rupture, bras de levier du basculement, traction admise en bas), en N.
 
     Poids : la vis et son ecrou sont un corps rigide couche dans le bois (la tige dans le fond,
-    l'ecrou dans L4) ; l'equerre pousse la vis au milieu de sa plaque. A la rupture le bois est
+    l'ecrou dans L4) ; le support pousse la vis au milieu de sa plaque. A la rupture le bois est
     ecrase partout, dans un sens jusqu'a une profondeur x0, dans l'autre au-dela.
-    Basculement : on tire le bas de l'horloge, elle pivote sur l'arete haute de l'equerre et la
+    Basculement : on tire le bas de l'horloge, elle pivote sur l'arete haute du support et la
     vis tire l'ecrou vers le mur : il poinconne le fond sur son pourtour, ses flancs sont colles.
     """
     h, wb, t = D.p.interfaces.hang, D.p.wall_bracket, D.p.back_panel.t
@@ -368,15 +405,22 @@ def run(D: Design, parts: dict[str, Part] | None = None) -> list[Result]:
         f"{bx1 - bx0:g} x {by1 - by0:g} mm comme le bloc, {len(pockets)} evidements a plus de {edge:.0f} mm du bord, cloison mini "
         f"{web[0]:.1f} mm ({web[1]} / {web[2]}), ecrou d'accroche a {hang_web:.1f} mm de l'evidement le plus proche")
     half_a, half_b = profiles.frame_halves(D)
-    ring = D.size ** 2 - (D.size - 2 * fw) ** 2
+    ring, tail = profiles.frame(D), D.p.body.dovetail
+    lost = _area(ring) - _area(half_a) - _area(half_b)
+    whole = _area(half_a & half_b) < 1e-6 and _area(half_a - ring) < 1e-6 and 0.0 < lost < 2.1 * tail.play * (2 * tail.depth + tail.head)
+    held = all(_area(half_a & (Pos(dx, dy) * half_b)) > 0.1 for dx, dy in ((0.6, 0.0), (0.0, 0.3), (0.0, -0.3)))
+    cheek = (fw - tail.head) / 2 - tail.play
+    add(whole and held and min(cheek, tail.neck / 2) >= 2.5, "couronne L3 en deux equerres",
+        f"identiques, elles refont le contour des couronnes L1 et L2 ; queues d'aronde de {tail.neck:g} a {tail.head:g} mm sur {tail.depth:g}, "
+        f"jeu {tail.play:g} par cote, {cheek:.1f} mm de bois de chaque cote du logement ; raccords sur les chants haut et bas, "
+        f"a {D.size - profiles.half_joint(D):g} mm d'un angle")
     square, on_sheet = profiles.body_square(D), profiles.half_on_sheet(D)
-    whole = abs(_area(half_a) + _area(half_b) - ring) < 1e-6 and _area(half_a & half_b) < 1e-6
-    apart = _area(on_sheet & square) < 1e-6 and abs(_area(on_sheet) - _area(half_a)) < 1e-6
+    apart = _area(offset(square, amount=D.p.laser.gap - 0.01, kind=Kind.INTERSECTION) & on_sheet) < 1e-6
     size = (square + on_sheet).bounding_box().size
     stock = D.p.laser.stock
-    add(whole and apart and size.X <= stock[0] - 10.0 and size.Y <= stock[1] - 10.0, "couronne L3 en deux equerres",
-        f"identiques, elles refont la couronne sans se recouvrir, joints sur les chants haut et bas ; chaque plaque de {L['L3'].t:g} mm "
-        f"(couronne, panneau et une equerre autour) fait {size.X:g} x {size.Y:g}, dans du {stock[0]:g} x {stock[1]:g}")
+    add(apart and size.X <= stock[0] - 10.0 and size.Y <= stock[1] - 10.0, "plaques de 5 mm",
+        f"couronne, panneau du bloc et une equerre, a {D.p.laser.gap:g} mm au moins de la couronne : {size.X:g} x {size.Y:g}, "
+        f"dans du {stock[0]:g} x {stock[1]:g}")
     pcb_area = _area(profiles.pcb_main(D))
     held = _area(profiles.pcb_main(D) & plate)
     u = i.usb
@@ -399,12 +443,17 @@ def run(D: Design, parts: dict[str, Part] | None = None) -> list[Result]:
     add(steel_gap >= 1.0 and m.steel_d >= m.d + 8.0 and 0.0 <= D.d_facade_back <= 0.25, "facade : pastilles en face des aimants",
         f"{n_mag} pastilles d'acier d{m.steel_d:g} x {m.steel_t:g} collees au dos, a {steel_gap:.1f} mm des lettres et des points ; "
         f"posees sur le film, elles laissent la facade a {D.d_facade_back:.2f} mm du cadre")
-    facade_n = 9.81e-6 * (D.size ** 2 * D.p.facade.t * RHO_ACRYLIC + n_mag * math.pi * m.steel_d ** 2 / 4 * m.steel_t * RHO_STEEL)
-    grip = {kind: n_mag * v for kind, v in MAGNET_PULL.items()}
-    slide = {kind: FILM_FRICTION * v / facade_n for kind, v in grip.items()}
-    add(slide["neodyme"] >= 2.0 and len(screws) * hold >= 5.0 * max(grip.values()), "facade : tenue par les aimants",
-        f"{facade_n:.0f} N de poids, retenus par le seul frottement sur le film : facteur {slide['neodyme']:.1f} avec des aimants en neodyme "
-        f"({grip['neodyme']:.0f} N de serrage), {slide['ferrite']:.1f} en ferrite ({grip['ferrite']:.0f} N) : trop juste ; "
+    fac = D.p.facade
+    web, letter = letter_web(D)
+    add(web >= 1.0, "facade : ponts des lettres", f"{web:.1f} mm au plus etroit ({letter}), pour tenir le coeur des lettres decoupees")
+    plate_area, steel_g = _area(profiles.facade(D)), n_mag * math.pi * m.steel_d ** 2 / 4 * m.steel_t * RHO_STEEL
+    weight_n = {"PMMA": plate_area * fac.t * RHO_PMMA, "aluminium": plate_area * fac.alu_t * RHO_ALU}
+    weight_n = {kind: 9.81e-6 * (g + steel_g) for kind, g in weight_n.items()}
+    grip = n_mag * MAGNET_PULL
+    slide = {kind: FILM_FRICTION * grip / w for kind, w in weight_n.items()}
+    add(min(slide.values()) >= 2.0 and len(screws) * hold >= 5.0 * grip, "facade : tenue par les aimants",
+        f"retenue par le seul frottement sur le film, sous {grip:.0f} N de serrage : facteur {slide['PMMA']:.1f} en PMMA de {fac.t:g} mm "
+        f"({weight_n['PMMA']:.0f} N), {slide['aluminium']:.1f} en aluminium de {fac.alu_t:g} mm ({weight_n['aluminium']:.0f} N) ; "
         f"les {len(screws)} vis tiennent {len(screws) * hold:.0f} N quand on arrache la facade")
 
     # --------------------------------------------------- boutons et cabochons
@@ -438,9 +487,13 @@ def run(D: Design, parts: dict[str, Part] | None = None) -> list[Result]:
     in_well = min(max(g.well_d / 2 - _dist(pt, cell) - r for cell in D.cells) for pt, r in D.usb_through_pads())
     leg_free = pm.t - D.USB_LEG_LEN
     where = "dans un puits" if in_well >= 0.2 else "sur la cloison entre deux puits"
-    add(in_well >= 0.2 or leg_free >= 0.3, "pattes traversantes de l'USB-C",
-        f"{where}, longues de {D.USB_LEG_LEN:g} mm : elles s'arretent {leg_free:.2f} mm avant la face LED "
-        f"(une soudure qui depasse s'arase, le panneau L2 est plein)")
+    relief_r = usb.leg_relief_d / 2
+    leg_pad = max(r for _, r in D.usb_through_pads()[:len(D.USB_LEGS)])
+    legs = [p for p, _ in D.usb_through_pads()[:len(D.USB_LEGS)]]
+    leg_screw = min(_dist(p, q) for p in legs for q in screws) - relief_r - blk.screw_clear_d / 2
+    add((in_well >= 0.2 or leg_free >= 0.3) and relief_r >= leg_pad and leg_screw >= 5.0, "pattes traversantes de l'USB-C",
+        f"{where}, longues de {D.USB_LEG_LEN:g} mm : elles s'arretent {leg_free:.2f} mm avant la face LED ; "
+        f"percage d{usb.leg_relief_d:g} du panneau L2 en face de chacune, pour la soudure")
 
     # ------------------------------------------------- lumieres dans le fond
     wb = D.p.wall_bracket
@@ -462,7 +515,7 @@ def run(D: Design, parts: dict[str, Part] | None = None) -> list[Result]:
         and all(on_pcb(p[0], p[1], 3) for p in pts) and sv.hole_d <= SERVICE_SWITCH_SIZE - 2.0,
         "trous d'epingle BOOT / RESET",
         f"d{sv.hole_d:g}, alignes sous le port USB a {under_usb:.2f} mm de sa lumiere, {apart:.1f} mm entre eux, "
-        f"dans la fenetre de l'equerre, poussoir a {reach:.1f} mm de profondeur")
+        f"dans la fenetre du support, poussoir a {reach:.1f} mm de profondeur")
     panel = profiles.back_panel(D)
     lab_faces = profiles.back_labels(D)
     labels = lab_faces[0] + lab_faces[1:]
@@ -507,7 +560,8 @@ def run(D: Design, parts: dict[str, Part] | None = None) -> list[Result]:
     quoted = {
         "mech/README.md": [
             f"{fr(100 * held / pcb_area)} % du dos de la carte", f"| {fr(weight)} N | {fr(crush)} N", f"bras de levier de {fr(lever)} |", f"pour {fr(pull)} N tirés",
-            f"| {fr(facade_n)} N | marge de {fr(slide['neodyme'], 1)} en néodyme, {fr(slide['ferrite'], 1)} en ferrite",
+            f"| {fr(weight_n['PMMA'])} N en PMMA de {fr(fac.t)} mm, {fr(weight_n['aluminium'])} N en aluminium de {fr(fac.alu_t)} mm | "
+            f"marge de {fr(slide['PMMA'], 1)} et {fr(slide['aluminium'], 1)} |",
             f"{fr(hold)} N ; {fr(screw_hold(D, blk.screw_core_d))} N avec un avant-trou de {fr(blk.screw_core_d)} mm"],
         "docs/montage.md": [f"pointe dépassant de {fr(D.tip_in_back, 1)} mm", f"multiplie l'effort par {fr(lever)} "],
     }
@@ -550,23 +604,23 @@ def run(D: Design, parts: dict[str, Part] | None = None) -> list[Result]:
     esp_clear = min(abs(x - esp.x) for x in b.x) - esp.body[0] / 2 - b.flange_d / 2
     add(esp_clear >= 5.0, "module ESP32 / boutons", f"{esp_clear:.1f} mm entre le module et la collerette la plus proche")
 
-    # -------------------------------------------------------- equerre murale
-    add(ky0 < i.hang.y < ky0 + wb.member_w, "point d'accroche dans le montant haut de l'equerre", f"y = {i.hang.y:g}")
+    # --------------------------------------------------------- support mural
+    add(ky0 < i.hang.y < ky0 + wb.member_w, "point d'accroche dans le montant haut du support", f"y = {i.hang.y:g}")
     head_z = wb.keyhole_plate_t + hg.head_play + hg.head_h
     drop = -wb.keyhole_entry_dy
     held = drop - wb.keyhole_entry_d / 2                      # bord bas de l'entree, au-dessus du point d'accroche
     cav_top, cav_bot = wb.y + (wb.member_w - wb.head_cavity) / 2, wb.y + (wb.member_w + wb.head_cavity) / 2
     in_cavity = hg.y - drop - hg.head_d / 2 >= cav_top + 0.5 and hg.y + hg.head_d / 2 <= cav_bot - 0.5
     add(head_z < wb.t - 2 and hg.head_d - wb.keyhole_slot_d >= 2.0 and wb.keyhole_entry_d - hg.head_d >= 1.0
-        and wb.keyhole_slot_d - hg.screw_d >= 0.3 and held >= 0.6 * hg.head_d / 2 and in_cavity, "tete de vis logee dans l'equerre",
+        and wb.keyhole_slot_d - hg.screw_d >= 0.3 and held >= 0.6 * hg.head_d / 2 and in_cavity, "tete de vis logee dans le support",
         f"tete d{hg.head_d:g} : passe l'entree d{wb.keyhole_entry_d:g}, descend de {drop:g} mm, retenue par la fente de {wb.keyhole_slot_d:g}, "
-        f"depasse de {head_z:.1f} mm dans une equerre de {wb.t:g} mm")
-    add(win[0] < usb.x < win[2] and win[1] + 8 < usb.y < win[3] - 8, "USB-C dans la fenetre de l'equerre",
+        f"depasse de {head_z:.1f} mm dans un support de {wb.t:g} mm")
+    add(win[0] < usb.x < win[2] and win[1] + 8 < usb.y < win[3] - 8, "USB-C dans la fenetre du support",
         f"marge basse {win[3] - usb.y:.1f} mm pour la fiche coudee")
     add(abs(usb.x - i.hang.x) < 1e-6, "cable dans l'axe du passage de cable", f"x = {usb.x:g}")
-    add(D.esp_antenna_y > ky1 + 5, "antenne hors de l'emprise de l'equerre", f"antenne a y > {D.esp_antenna_y:g}, equerre jusqu'a {ky1:g}")
-    add(b.y - b.hole_d / 2 > ky1 + 5, "boutons accessibles sous l'equerre", f"{b.y - b.hole_d / 2 - ky1:.1f} mm sous l'equerre")
-    add(i.als.y + i.als.hole_d / 2 < ky0 - 3, "capteur de lumiere au-dessus de l'equerre", f"{ky0 - i.als.y:.1f} mm au-dessus")
+    add(D.esp_antenna_y > ky1 + 5, "antenne hors de l'emprise du support", f"antenne a y > {D.esp_antenna_y:g}, support jusqu'a {ky1:g}")
+    add(b.y - b.hole_d / 2 > ky1 + 5, "boutons accessibles sous le support", f"{b.y - b.hole_d / 2 - ky1:.1f} mm plus bas")
+    add(i.als.y + i.als.hole_d / 2 < ky0 - 3, "capteur de lumiere au-dessus du support", f"{ky0 - i.als.y:.1f} mm au-dessus")
 
     # ---------------------------------------------------------- interferences
     if parts is not None:
@@ -589,14 +643,15 @@ def run(D: Design, parts: dict[str, Part] | None = None) -> list[Result]:
             ("L4_corps", "fond"), ("L4_corps", "L3_cadre"), ("L4_corps", "pcb_principal"),
             # accroche murale (ecrou emmanche en force dans L4 : couple non verifie)
             ("ecrou_de_retenue", "pcb_principal"), ("ecrou_de_retenue", "fond"), ("vis_de_retenue", "fond"), ("vis_de_retenue", "L4_corps"),
-            ("vis_de_retenue", "pcb_principal"), ("vis_de_retenue", "L2_bloc"), ("vis_de_retenue", "equerre_murale"),
+            ("vis_de_retenue", "pcb_principal"), ("vis_de_retenue", "L2_bloc"), ("vis_de_retenue", "support_mural"),
+            ("vis_murales", "support_mural"),
             # composants du dos
-            ("cabochons", "boutons"), ("pile_rtc", "esp32_blindage"), ("usb_c", "equerre_murale"), ("cabochons", "equerre_murale"),
+            ("cabochons", "boutons"), ("pile_rtc", "esp32_blindage"), ("usb_c", "support_mural"), ("cabochons", "support_mural"),
         ]
         pairs += [(name, "fond") for name in back_side]
         pairs += [("L4_corps", name) for name in back_side]
         pairs += [("ecrou_de_retenue", name) for name in back_side]
-        bad = [f"piece inconnue : {n}" for n in sorted({n for pair in pairs for n in pair} - set(parts)) if n != "equerre_murale"]
+        bad = [f"piece inconnue : {n}" for n in sorted({n for pair in pairs for n in pair} - set(parts)) if n not in ("support_mural", "vis_murales")]
         for a, b_ in pairs:
             if a in parts and b_ in parts:
                 v = _interference(parts[a].shape, parts[b_].shape)

@@ -5,7 +5,7 @@
   --encre: #161616;
   --gris: #5f5d5a;
   --trait: #d9d7d3;
-  --mur: #cdc9c1;
+  --mur: #c3bdb3;
   --marge: max(clamp(1.25rem, 5vw, 6rem), (100vw - 84rem) / 2);
 }
 * { box-sizing: border-box; }
@@ -39,12 +39,10 @@ a:hover { text-decoration-thickness: 2px; }
 .pas { position: relative; min-height: 135vh; display: flex; flex-direction: column; justify-content: center; padding: 0 var(--marge); pointer-events: none; }
 .pas > * { pointer-events: auto; }
 .pas > div { width: min(24rem, 28vw); display: grid; gap: 1.2rem; }
-h1 span { white-space: nowrap; }
-#accueil { min-height: 100vh; min-height: 100svh; }
+#accueil, .pas[data-pose="fermee"] { min-height: 100vh; min-height: 100svh; }
 .liens { display: flex; flex-wrap: wrap; gap: 0.4rem 1.8rem; }
-.note { position: absolute; bottom: 1.8rem; max-width: 24rem; font-size: 1rem; }
-.aide, .note { color: #45433f; }
-#eclate { scroll-margin-top: -17.5vh; }
+.aide { color: #45433f; }
+#facade, #eclate { scroll-margin-top: -17.5vh; }
 
 .reperes { list-style: none; padding: 0; opacity: 0; transition: opacity 0.35s; pointer-events: none; }
 .reperes.visibles { opacity: 1; }
@@ -92,10 +90,9 @@ footer.page { padding-top: 0; }
   .pas, #accueil { min-height: 0; justify-content: flex-start; padding-block: 1.8rem 44vh; }
   .pas > div { width: auto; max-width: 34rem; }
   #accueil { min-height: 44vh; min-height: 44svh; padding-block: 1.6rem 30vh; }
-  .pas:last-child { padding-bottom: 4rem; }
-  #eclate { scroll-margin-top: 56svh; }
+  .pas[data-pose="fermee"] { min-height: 26vh; padding: 0; }
+  #facade, #eclate { scroll-margin-top: 56svh; }
   .reperes { display: none; }
-  .note { position: static; max-width: 34rem; margin-top: 1.4rem; }
   .colonnes { grid-template-columns: 1fr; }
   .photo { height: 72vw; }
   .plaques { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem 1.25rem; }
@@ -108,4 +105,4 @@ footer.page { padding-top: 0; }
   html { scroll-behavior: auto; }
   .vue canvas, .reperes { transition: none; }
 }
-@media print { .vue { display: none; } .pas { min-height: 0; padding-block: 1rem; } }
+@media print { .vue, .vivant { display: none; } .pas { min-height: 0; padding-block: 1rem; } }

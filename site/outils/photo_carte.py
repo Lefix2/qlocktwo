@@ -2,8 +2,8 @@
 
     python site/outils/photo_carte.py
 
-Il faut KiCad 10 et Blender 4. Le fichier KiCad est seulement lu. La lumiere est celle du salon de la
-page. Ecrit site/src/assets/carte_photo.webp.
+Il faut KiCad 10 et Blender 4. Le fichier KiCad est seulement lu. La lumiere vient d'une
+photo de salon (salon.py). Ecrit site/src/assets/carte_photo.webp.
 """
 import pathlib
 import shutil
@@ -172,7 +172,7 @@ if __name__ == "__main__":
     else:
         from salon import photo
 
-        room = photo()
+        room = photo("reading_room")
         with tempfile.TemporaryDirectory() as t:
             prepare(pathlib.Path(t))
             subprocess.run([BLENDER, "-b", "--factory-startup", "-P", str(HERE), "--", t, str(room),

@@ -13,9 +13,9 @@
 
 [meta]
 name = "QLOCKTWO DIY 45"
-revision = "2.10"
+revision = "2.13"
 # Etat du projet, cite tel quel par le README et le site.
-status = "mécanique et carte dessinées et contrôlées, encore jamais fabriquées. Le programme de l'ESP32 reste à écrire."
+status = "conception terminée et contrôlée, premier exemplaire à fabriquer, programme de l'ESP32 à écrire."
 
 # ----------------------------------------------------------------------------
 [body]
@@ -30,8 +30,9 @@ frame_w = 15.0               # largeur du cadre du corps, comme l'originale
 #   - fond (3) : plaque pleine, percee des seules interfaces (voir [back_panel]).
 # Sur L4 : la carte unique, puis le bloc lumiere (panneaux L2 et L1, voir [block]). Une
 # plaque porte le meme nom partout : la couronne L1 et le panneau L1 du bloc se decoupent
-# l'un dans l'autre, de meme pour L2. La couronne L3, cachee contre le fond, est faite de
-# deux equerres prises dans ces deux memes plaques, autour des couronnes L1 et L2.
+# l'un dans l'autre, de meme pour L2. La couronne L3, cachee contre le fond, a le meme contour ;
+# elle est faite de deux equerres emboitees, prises dans ces deux memes plaques, autour des
+# couronnes L1 et L2.
 # Le bloc arrive 0.4 mm en retrait du cadre (3 x 5 - 3 - 1.6 - 2 x 5) ; le film diffusant
 # (0.25) en reprend l'essentiel, il reste 0.15 mm.
 # 16 vis a bois a tete fraisee traversent le bloc et la carte, se prennent dans L4 et
@@ -53,6 +54,11 @@ t = 5.0
 id = "L4"
 name = "cale de fond dans le cadre, evidee au droit des composants"
 t = 3.0
+[body.dovetail]              # queue d'aronde au bout de chaque equerre de L3, logee dans l'angle de l'autre
+neck = 5.0                   # largeur au raccord (le cote fait frame_w)
+head = 9.0                   # largeur au bout
+depth = 8.0                  # longueur
+play = 0.1                   # jeu par cote du logement
 
 [block]                      # bloc lumiere : panneaux L1 + L2 colles, poses sur la carte
 corner_r = 8.0               # rayon des angles de l'ouverture du cadre
@@ -117,11 +123,12 @@ boxes = [
 ]
 
 [facade]
-t = 3.0                      # acrylique peint au dos + grave (lettres en miroir)
+t = 3.0                      # PMMA noir, opaque ; les lettres et les points des minutes sont decoupes au travers
+alu_t = 2.0                  # variante en aluminium : la plus epaisse que les aimants retiennent avec de la marge
 diffuser_t = 0.25            # film diffusant entier, colle sur la face avant du bloc par-dessus les vis et les aimants
 diffuser_margin = 0.5        # retrait du film par rapport au bord du bloc
 svg = "mech/assets/facade_fr_mirrored.svg"
-svg_is_mirrored = true
+svg_is_mirrored = true       # lettres dessinees vues de l'arriere : le modele les retourne
 
 # ----------------------------------------------------------------------------
 [grid]                       # 110 lettres, 1 LED par lettre
@@ -131,7 +138,7 @@ x_first = 84.0               # centre de la 1re colonne
 x_last = 366.0               # centre de la derniere colonne (pas 28.2)
 y_first = 86.0               # centre de la 1re rangee
 y_last = 364.0               # centre de la derniere rangee (pas 30.889)
-well_d = 25.0                # diametre des puits de lumiere
+well_d = 25.0                # diametre des puits de lumiere, a parois laquees
 letters = [
   "ILNESTODEUX",
   "QUATRETROIS",
@@ -178,7 +185,8 @@ screw_hole_d = 3.5           # 16 trous non metallises, aux positions de block.s
 # Decoupe sous et autour de l'antenne de l'ESP32 (ni FR4 ni cuivre) : x0, y0, x1, y1.
 # Le module n'est plus en bord de carte : 15 mm de degagement de chaque cote et au-dela.
 # Elle commence 2 mm sous les puits de la derniere rangee (y = 376.5) : aucun puits ne
-# doit voir un trou de la carte.
+# doit voir un trou de la carte. Le panneau L2 reste plein devant elle : simulee dans l'horloge, l'antenne ne
+# rayonne pas mieux avec 5 mm de bois en moins (0.0 dB a 2.44 GHz).
 antenna_cutout = [273.0, 378.5, 318.0, 397.7]
 antenna_cutout_r = 2.0
 
@@ -221,11 +229,12 @@ long_axis = "x"              # grand axe horizontal
 body = [3.2, 8.94]           # epaisseur x largeur de la coque
 height = 6.5
 panel_slot = [4.6, 10.4]     # lumiere oblongue dans le fond (jeu 0.7 par cote)
+leg_relief_d = 2.4           # percage du panneau L2 en face de chacune des 4 pattes traversantes : place de la soudure
 lcsc = "C3151748"            # SHOU HAN TYPE-C 16PLT-H6.5
 
 [interfaces.als]
 # Capteur de lumiere ambiante VEML7700 (I2C), vise l'arriere comme l'originale.
-# Place au-dessus de l'equerre murale pour voir la lumiere du mur.
+# Place au-dessus du support mural pour voir la lumiere du mur.
 x = 225.0
 y = 101.444                  # entre les rangees 1 et 2
 hole_d = 5.0
@@ -233,7 +242,7 @@ body = [6.8, 3.0, 2.35]
 lcsc = "C1850416"            # VEML7700-TT (vue de dessus)
 
 [interfaces.hang]
-# Vis de retenue (accroche au trou de serrure de l'equerre) : la seule vis a metaux, dans un
+# Vis de retenue (accroche au trou de serrure du support mural) : la seule vis a metaux, dans un
 # ecrou emmanche dans un logement six pans de la plaque L4. Elle est tiree vers le mur :
 # l'ecrou s'appuie directement sur le fond, la colle ne fait que le tenir en place.
 # Cette vis porte seule toute l'horloge, et tirer le bas de l'horloge
@@ -285,7 +294,7 @@ lcsc = "C318884"             # XKB TS-1187A-B-A-B
 
 # ----------------------------------------------------------------------------
 [magnets]                    # maintien de la facade
-# Aimants disques disponibles, mesures au pied a coulisse : 19.70 x 4.5. Ils sont DERRIERE le
+# Disques en neodyme disponibles, mesures au pied a coulisse : 19.70 x 4.5. Ils sont DERRIERE le
 # film, qui reste entier comme sur l'originale. Huit trous dans le seul panneau L1 ; L2 en
 # fait le fond. L'aimant est au ras de la face avant du bloc, les 0.5 mm qui restent
 # derriere lui sont remplis d'epoxy.
@@ -315,12 +324,13 @@ label_dy = 9.5               # distance bouton -> repere (vers le bas de l'horlo
 
 # ----------------------------------------------------------------------------
 [laser]
-# Une seule coupe entre deux pieces voisines d'une meme plaque : la couronne et le panneau
-# du bloc (le trait fait le jeu), la couronne et l'equerre qui l'entoure.
+# La couronne et le panneau du bloc partagent un seul trait, qui fait leur jeu. L'equerre de L3
+# est decoupee a part, autour de la couronne.
 stock = [500.0, 500.0]       # format de plaque a prevoir : 2 en 5 mm, 2 en 3 mm
+gap = 5.0                    # matiere laissee au moins entre la couronne et l'equerre
 
 # ----------------------------------------------------------------------------
-[wall_bracket]               # equerre murale, geometrie reprise de "WallFix" v1
+[wall_bracket]               # support mural, geometrie reprise de "WallFix" v1
 x = 105.0
 y = 111.0
 size = 240.0
@@ -338,4 +348,4 @@ conduit_depth = 15.0
 wall_screw_d = 3.4
 wall_screw_cbore_d = 6.4
 wall_screw_cbore_depth = 5.0
-wall_screw_inset = 17.5      # depuis les bords de l'equerre
+wall_screw_inset = 17.5      # depuis les bords du support

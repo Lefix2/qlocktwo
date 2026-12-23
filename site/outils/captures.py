@@ -16,7 +16,7 @@ from playwright.sync_api import sync_playwright
 
 SITE = pathlib.Path(__file__).resolve().parents[1]
 WIDTH, HEIGHT = 1600, 840
-POSE = {"az": 33, "el": 3, "at": [0, 0, 0.03], "view": 0.62, "sx": 0.47, "sy": 0.5, "room": 20, "off": {}, "spread": 0}
+POSE = {"az": 33, "el": 3, "at": [0, 0, 0.03], "view": 0.62, "sx": 0.47, "sy": 0.5, "room": -97, "off": {}, "spread": 0}
 SHOOT = """async ([w, h, pose]) => {
   const { createScene } = await import('./scene.js'), { litCells } = await import('./heure.js');
   const data = await (await fetch('./assets/horloge.json')).json(), canvas = document.createElement('canvas');

@@ -91,7 +91,7 @@ def valeurs() -> dict[str, list[str]]:
         "docs/montage.md": [
             f"révision {d['meta']['revision']}", f"{f(pcb['w'])} × {f(pcb['h'])} mm, {f(pcb['t'])} mm d'épaisseur", f"{n_comp} composants",
             f"4 plaques de {f(laser[0])} × {f(laser[1])} mm, 2 en MDF {f(t5)} mm et 2 en MDF {f(t3)} mm",
-            f"acrylique de {f(fac['t'])} mm, {f(body['size'])} × {f(body['size'])} mm",
+            f"PMMA noir de {f(fac['t'])} mm, {f(body['size'])} × {f(body['size'])} mm", f"aluminium de {f(fac['alu_t'])} mm au plus",
             f"au moins {f(pcb['t'] + fac['diffuser_t'])} mm de plus que celui de {f(t3)}",
             f"plus {f(blk['screw_len_max'] - block - t3 - back)} mm, soit {f(blk['screw_len_max'])} mm",
             f"| {n_vis} | vis à bois {f(blk['screw_d'])} × {f(blk['screw_len'])} mm", f"vis M{f(hang['screw_d'])} × {f(hang['screw_len'])}",

@@ -15,7 +15,7 @@ import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 META = tomllib.loads((ROOT / "common" / "design.toml").read_text(encoding="utf-8"))["meta"]
-DOSSIERS = {"pcb/main/fab": "pcb", "mech/exports/laser": "laser", "mech/exports/stl": "impression_3d", "mech/assets": "facade"}
+DOSSIERS = {"pcb/main/fab": "pcb", "mech/exports/laser": "laser", "mech/exports/stl": "impression_3d"}
 
 
 def notice() -> str:

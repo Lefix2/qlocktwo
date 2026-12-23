@@ -1,7 +1,8 @@
 """Exports de fabrication : DXF (laser), STEP (assemblage), STL (impression 3D).
 
-Un DXF par plaque de MDF : deux en 5 mm (couronne, panneau du bloc et une equerre de L3,
-les traits communs a deux pieces n'etant coupes qu'une fois), deux en 3 mm (L4, fond).
+Un DXF par plaque de MDF : deux en 5 mm (couronne, panneau du bloc et une equerre de L3 ;
+la couronne et le panneau partagent un seul trait), deux en 3 mm (L4, fond). Un autre pour
+la facade, lettres comprises.
 
 Les DXF sont en mm, y vers le haut, origine en bas a gauche du corps. Ils sont
 dessines VUS DE FACE, sauf les deux plaques de 3 mm, L4 et le fond, dessinees VUES DE
@@ -14,7 +15,7 @@ finie : compenser le trait de laser (``--kerf`` ou reglage de la machine), la pi
 ``essai_vis_ecrou`` sert a la mettre au point.
 
 Pieces imprimees (STL, en position d'impression) : cabochon de bouton (x4),
-equerre murale.
+support mural.
 """
 
 from __future__ import annotations
@@ -48,19 +49,21 @@ def _back_view(D: Design, shape):
 
 def _kerf(sketch, kerf: float):
     """Compense le trait de coupe : contours agrandis, trous reduits de kerf/2."""
-    return offset(sketch, amount=kerf / 2, kind=Kind.INTERSECTION) if kerf else sketch
+    if not kerf:
+        return sketch
+    out, count = offset(sketch, amount=kerf / 2, kind=Kind.ARC), lambda s: sum(1 + len(f.inner_wires()) for f in s.faces())
+    if count(out) != count(sketch):
+        raise SystemExit(f"compensation du trait : {count(sketch) - count(out)} contours perdus")
+    return out
 
 
-def write_dxf(D: Design, cut, path: Path, kerf: float = 0.0, engrave=(), view: str = "front", lines=()) -> Path:
-    """``cut`` : profil(s) a decouper ; ``lines`` : lignes de coupe ouvertes, deja compensees ;
-    ``engrave`` : faces a graver ; ``view`` : front | back."""
+def write_dxf(D: Design, cut, path: Path, kerf: float = 0.0, engrave=(), view: str = "front") -> Path:
+    """``cut`` : profil(s) a decouper ; ``engrave`` : faces a graver ; ``view`` : front | back."""
     place = _front_view if view == "front" else _back_view
     dxf = ExportDXF(unit=Unit.MM)
     dxf.add_layer("DECOUPE", color=ColorIndex.RED)
     for sk in cut if isinstance(cut, (list, tuple)) else [cut]:
         dxf.add_shape(place(D, _kerf(sk, kerf)), layer="DECOUPE")
-    for line in lines:
-        dxf.add_shape(place(D, line), layer="DECOUPE")
     if engrave:
         dxf.add_layer("GRAVURE", color=ColorIndex.BLUE)
         for face in engrave:
@@ -105,18 +108,18 @@ def laser_files(D: Design, outdir: Path, kerf: float = 0.0) -> list[Path]:
     """Un DXF par plaque, numerote et nomme avec l'epaisseur de matiere ; purge les DXF perimes."""
     L, bp = D.layers, D.p.back_panel
     t4 = L["L4"].t
-    (cut1, lines1), (cut2, lines2) = (profiles.sheet(D, lay, kerf) for lay in ("L1", "L2"))
     test_cut, test_marks = profiles.fit_test(D)
     jobs = [
-        # (nom, profils a couper, lignes ouvertes, faces a graver, vue)
-        (f"plaque1_L1_cadre_et_bloc_{L['L1'].t:g}mm", cut1, lines1, (), "front"),
-        (f"plaque2_L2_cadre_et_bloc_{L['L2'].t:g}mm", cut2, lines2, (), "front"),
-        (f"plaque3_L4_{t4:g}mm_vu_de_l_arriere", profiles.plate_L4(D), (), (), "back"),
-        (f"plaque4_fond_{bp.t:g}mm_vu_de_l_arriere", profiles.back_panel(D), (), profiles.back_labels(D), "back"),
-        ("film_diffusant_gabarit", profiles.diffuser(D), (), (), "front"),
-        (f"essai_vis_ecrou_{t4:g}mm", test_cut, (), test_marks, "front"),
+        # (nom, profils a couper, faces a graver, vue)
+        (f"plaque1_L1_cadre_et_bloc_{L['L1'].t:g}mm", profiles.sheet(D, "L1"), (), "front"),
+        (f"plaque2_L2_cadre_et_bloc_{L['L2'].t:g}mm", profiles.sheet(D, "L2"), (), "front"),
+        (f"plaque3_L4_{t4:g}mm_vu_de_l_arriere", profiles.plate_L4(D), (), "back"),
+        (f"plaque4_fond_{bp.t:g}mm_vu_de_l_arriere", profiles.back_panel(D), profiles.back_labels(D), "back"),
+        ("film_diffusant_gabarit", profiles.diffuser(D), (), "front"),
+        (f"essai_vis_ecrou_{t4:g}mm", test_cut, test_marks, "front"),
     ]
-    out = [write_dxf(D, cut, outdir / f"{name}.dxf", kerf, engrave, view, lines) for name, cut, lines, engrave, view in jobs]
+    out = [write_dxf(D, cut, outdir / f"{name}.dxf", kerf, engrave, view) for name, cut, engrave, view in jobs]
+    out.append(write_dxf(D, profiles.facade(D), outdir / "facade.dxf"))     # rien ne s'emboite dans ses ajours : jamais compensee
     for old in outdir.glob("*.dxf"):
         if old not in out:
             old.unlink()
@@ -154,8 +157,8 @@ def stl_files(D: Design, parts: dict[str, Part], outdir: Path) -> list[Path]:
 
     # cabochon de bouton (x4) : collerette contre le plateau, sans supports
     write("cabochon_bouton.stl", parts_mod.cap_print(D))
-    # equerre murale : face cote mur contre le plateau
-    write("equerre_murale.stl", parts_mod.wall_bracket_print(D), tol=0.02, ang=0.2)
+    # support mural : face cote mur contre le plateau
+    write("support_mural.stl", parts_mod.wall_bracket_print(D), tol=0.02, ang=0.2)
     for old in outdir.glob("*.stl"):
         if old not in out:
             old.unlink()

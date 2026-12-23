@@ -3,8 +3,8 @@
 Repere glTF : origine au centre de l'horloge sur le mur, X a droite, Y vers le haut, Z vers la
 piece, en metres. Un noeud par piece ; ``extras`` donne son groupe de la vue eclatee (``layer``) et
 sa matiere (``mat``). En plus des positions et des normales, l'attribut ``_CELL`` porte le numero de la
-lettre ou du point eclaire par cette LED, ce puits ou cette gravure (rangee x colonnes + colonne,
-puis les minutes +1 a +4), 255 ailleurs.
+lettre ou du point eclaire par cette LED ou ce puits, ou decoupe a cet endroit de la facade (rangee x
+colonnes + colonne, puis les minutes +1 a +4), 255 ailleurs.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import struct
 from pathlib import Path
 
 import numpy as np
-from build123d import Circle, GeomType, Pos, chamfer
+from build123d import Circle, Compound, Face, GeomType, Pos, chamfer
 
 from . import parts as pm
 from . import profiles
@@ -26,17 +26,17 @@ NONE = 255                                  # _CELL d'un sommet qui n'appartient
 
 # piece du modele -> (groupe de la vue eclatee, matiere). Ce qui n'est pas cite ne se voit pas.
 VISIBLE = {
-    "facade": ("facade", "acrylique"), "pastilles_facade": ("facade", "acier"),
+    "facade": ("facade", "pmma"), "pastilles_facade": ("facade", "acier"),
     "diffuseur": ("film", "film"), "vis_bloc": ("vis", "acier"),
-    "L1_bloc": ("bloc", "mdf"), "L2_bloc": ("bloc", "mdf"), "aimants": ("bloc", "nickel"),
+    "aimants": ("aimants", "nickel"), "L1_bloc": ("bloc", "mdf"), "L2_bloc": ("bloc", "mdf"),
     "pcb_principal": ("carte", "carte"), "leds": ("carte", "led"),
     "esp32_carte": ("carte", "noir"), "esp32_blindage": ("carte", "acier"), "usb_c": ("carte", "acier"),
     "boutons": ("carte", "acier"), "poussoirs_service": ("carte", "acier"),
     "capteur_lumiere": ("carte", "noir"), "pile_rtc": ("carte", "acier"),
-    "L1_cadre": ("cadre", "chant"), "L2_cadre": ("cadre", "chant"), "L3_cadre": ("cadre", "chant"),
-    "L4_corps": ("cale", "mdf"), "ecrou_de_retenue": ("cale", "laiton"),
-    "fond": ("fond", "chant"), "cabochons": ("fond", "noir"), "vis_de_retenue": ("fond", "acier"),
-    "equerre_murale": ("equerre", "blanc"),
+    "L1_cadre": ("cadre", "mdf"), "L2_cadre": ("cadre", "mdf"), "L3_cadre": ("cadre", "mdf"),
+    "ecrou_de_retenue": ("ecrou", "laiton"), "L4_corps": ("cale", "mdf"),
+    "fond": ("fond", "mdf"), "cabochons": ("fond", "noir"), "vis_de_retenue": ("fond", "acier"),
+    "support_mural": ("support", "blanc"), "vis_murales": ("support", "acier"),
 }
 
 
@@ -62,9 +62,10 @@ def _nearest_cell(D: Design, x: float, y: float, r: float) -> int:
     return int(d.argmin()) if d.min() < r else NONE
 
 
-def _add_solid(D: Design, m: Mesh, solid, skip: tuple[float, ...], cells: bool) -> None:
-    """Maille un solide. ``skip`` : profondeurs des faces planes cachees par un collage ; ``cells`` : les
-    puits et les LED portent le numero de leur lettre."""
+def _add_solid(D: Design, mats: dict[str, Mesh], solid, lacquer, skip: tuple[float, ...], reach: float) -> None:
+    """Maille un solide : ses parois de puits dans ``mats["puits"]``, ses autres faces laquees dans ``mats["laque"]``, la
+    tranche des lettres de la facade dans ``mats["lettres"]``, le reste dans ``mats[""]``. ``skip`` : profondeurs des faces
+    planes cachees par un collage ; ``reach`` : une petite face a moins de ``reach`` mm du centre d'une lettre porte son numero."""
     solid.mesh(TOL, ANG)
     for face in solid.faces():
         verts, tris = face.tessellate(TOL, ANG)
@@ -86,12 +87,17 @@ def _add_solid(D: Design, m: Mesh, solid, skip: tuple[float, ...], cells: bool) 
                 np.add.at(acc, key[t[:, c]], fn)
             n = acc[key] / np.linalg.norm(acc[key], axis=1, keepdims=True)
         lo, hi = p.min(0), p.max(0)
-        small = cells and max(hi[0] - lo[0], hi[2] - lo[2]) < 40
-        m.add(p, n, t, _nearest_cell(D, (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2, 1.0) if small else NONE)
+        small = reach and max(hi[0] - lo[0], hi[2] - lo[2]) < 40
+        cell = _nearest_cell(D, (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2, reach) if small else NONE
+        if reach > 10 and cell != NONE:     # facade : la tranche des lettres prend la lumiere comme une face avant
+            mats["lettres"].add(p, (0.0, 1.0, 0.0), t, cell)
+            continue
+        coat = "" if not lacquer or not lacquer(lo, hi, BEVEL + 0.1) else "laque" if cell == NONE else "puits"
+        mats[coat].add(p, n, t, cell)
 
 
 def _faces(D: Design, m: Mesh, faces, depth: float, reach: float) -> None:
-    """Faces planes tournees vers l'avant, posees a la profondeur ``depth`` : lettres, dessus des LED."""
+    """Faces planes tournees vers l'avant, posees a la profondeur ``depth`` : dessus des LED, fond des trous d'aimants."""
     for f in faces:
         verts, tris = f.tessellate(0.02, 0.2)
         p = np.array([(v.X, depth, v.Y) for v in verts])
@@ -110,6 +116,21 @@ def _soften(shape, edges):
         return shape
 
 
+def _bevelled_facade(D: Design, facade):
+    """La facade aux aretes exterieures adoucies. Le chanfrein se fait sur une plaque pleine (il prendrait 20 s sur la
+    plaque decoupee), qui recoit ensuite les ajours et leur tranche."""
+    t, wide = D.p.facade.t, lambda face: face.area > D.size ** 2 / 2
+    plate = pm.slab(profiles.body_square(D), D.d_facade_back + t, t)
+    holes = {round(f.center().Y, 3): f.inner_wires() for f in facade.faces() if wide(f)}
+    out = [f for f in facade.faces() if f.area < D.size]            # tranche des lettres et des points
+    for f in _soften(plate, plate.edges()).faces():
+        if wide(f):
+            cut = Face(f.outer_wire(), holes[round(f.center().Y, 3)])
+            f = cut if cut.normal_at().Y * f.normal_at().Y > 0 else -cut
+        out.append(f)
+    return Compound(out)
+
+
 def meshes(D: Design, built: dict[str, pm.Part]) -> dict[str, tuple[Mesh, str, str]]:
     """Maillage de chaque piece visible, en repere monde (mm) : nom -> (maillage, groupe, matiere)."""
     q, lay, s = D.panels, D.layers, D.size
@@ -120,19 +141,26 @@ def meshes(D: Design, built: dict[str, pm.Part]) -> dict[str, tuple[Mesh, str, s
     for name, (layer, mat) in VISIBLE.items():
         shape = built[name].shape
         if name == "facade":
-            shape = _soften(shape, shape.edges())
+            shape = _bevelled_facade(D, shape)
+        # un jeu plus fin qu'un pixel ferait un pointille : aucun autour des aimants, 0,8 mm autour du bloc, et la
+        # laque cache le raccord des deux equerres de L3
+        elif name == "aimants":
+            shape = pm.magnets(D, D.p.magnets.hole_d)
+        elif name == "L3_cadre":
+            shape = pm.slab(profiles.frame(D), lay["L3"].d_front, lay["L3"].t)
+        elif name in ("L1_bloc", "L2_bloc"):
+            shape = shape & pm.slab(profiles.diffuser(D), q["L1"].d_front, s)      # contour du film, 0,5 mm en retrait
         elif name in ("L1_cadre", "fond"):  # seules aretes visibles du corps assemble : devant et derriere
             d = lay["L1"].d_front if name == "L1_cadre" else D.d_panel_out
             shape = _soften(shape, [e for e in shape.edges() if rim(e) and all(abs(v.Y - d) < 1e-6 for v in e.vertices())])
-        m = Mesh()
+        mats = {"": Mesh(), "laque": Mesh(), "puits": Mesh(), "lettres": Mesh()}
+        reach = {"L1_bloc": 1.0, "L2_bloc": 1.0, "leds": 1.0, "facade": 14.0}.get(name, 0.0)
         for solid in shape.solids() or [shape]:
-            _add_solid(D, m, solid, glued.get(name, ()), name in ("L1_bloc", "L2_bloc", "leds"))
-        out[name] = (m, layer, mat)
+            _add_solid(D, mats, solid, built[name].lacquer, glued.get(name, ()), reach)
+        if name == "L2_bloc":               # au fond des trous des aimants
+            _faces(D, mats[""], [(Pos(*p) * Circle(D.p.magnets.hole_d / 2)).faces()[0] for p in D.p.magnets.positions], q["L2"].d_front, 1.0)
+        out |= {f"{name}_{k}" if k else name: (m, layer, k or mat) for k, m in mats.items() if m.n}
 
-    letters, dots = profiles.facade_openings(D)
-    m = Mesh()
-    _faces(D, m, letters + dots, D.d_facade_back + D.p.facade.t + 0.02, 14.0)
-    out["gravure"] = (m, "facade", "lettres")
     m = Mesh()                              # fenetre ronde des LED 5050
     _faces(D, m, [(Pos(*c) * Circle(1.95)).faces()[0] for c in D.cells + list(D.minute_positions.values())],
            D.d_pcb_front + D.p.leds.height + 0.02, 1.0)
@@ -170,7 +198,7 @@ def write_glb(D: Design, built: dict[str, pm.Part], path: Path) -> dict:
         tri = np.vstack(m.tri).ravel()
         small = len(p) < 65536
         attrs = {
-            "POSITION": push(qp, 5122, "VEC3", 34962, normalized=True, min=(qp[:, :3].min(0) / 32767).tolist(), max=(qp[:, :3].max(0) / 32767).tolist()),
+            "POSITION": push(qp, 5122, "VEC3", 34962, normalized=True, min=qp[:, :3].min(0).tolist(), max=qp[:, :3].max(0).tolist()),     # bornes en entiers bruts
             "NORMAL": push(qn, 5120, "VEC3", 34962, normalized=True),
             "_CELL": push(ids, 5121, "SCALAR", 34962),
         }

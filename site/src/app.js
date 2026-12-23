@@ -7,33 +7,35 @@ const view = document.querySelector('.vue');
 const canvas = view.querySelector('canvas');
 const legend = view.querySelector('.reperes');
 const steps = [...document.querySelectorAll('.pas')];
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const small = matchMedia('(max-width: 900px), (max-aspect-ratio: 1/1)');
 
 // ---------------------------------------------------------------- poses
 // az, el : d'ou l'on regarde (degres) ; at : point vise (m) ; view : hauteur visible (m) ; sx, sy : ou tombe
-// ce point dans l'image ; room : ce qu'on voit du salon (lacet de la photo) ; open : ecartement des pieces (m).
-const OPEN = { fond: 0.1, cale: 0.18, cadre: 0.27, carte: 0.44, bloc: 0.59, vis: 0.68, film: 0.77, facade: 0.95 };
-// les pieces deja vues sortent du champ, les autres se resserrent un peu
-const past = (gap, ...gone) => Object.fromEntries(Object.entries(OPEN).map(([k, v]) => [k, gone.includes(k) ? v + 1.4 : v * gap]));
+// ce point dans l'image ; room : ce qu'on voit du salon (lacet de la photo) ; open : pieces ecartees (m) ;
+// gone : pieces deja retirees. L'horloge se demonte au fil des titres : seules les pieces du titre s'ecartent.
+const OPEN = { facade: 1.02, film: 0.84, vis: 0.76, aimants: 0.71, bloc: 0.66, carte: 0.51, cadre: 0.34, ecrou: 0.29, cale: 0.24, fond: 0.16 };   // de l'avant vers l'arriere
+const FRONT = ['facade', 'film'], BLOCK = [...FRONT, 'vis', 'aimants', 'bloc'];
 const POSES = {
-  accueil: { az: 33, el: 3, at: [0, 0, 0.03], view: 0.76, sx: 0.55, sy: 0.5, room: 18, open: {}, spread: 0 },
-  eclate: { az: 56, el: 10, at: [0, 0, 0.5], view: 1.2, sx: 0.63, sy: 0.54, room: 88, open: OPEN, spread: 1 },
-  facade: { az: 38, el: 4, at: [0, 0, 0.55], view: 0.79, sx: 0.69, sy: 0.5, room: 64, open: past(0.56), spread: 1 },
-  bloc: { az: 37, el: 6, at: [0, 0, 0.43], view: 0.77, sx: 0.67, sy: 0.5, room: 62, open: past(0.68, 'facade', 'film'), spread: 1 },
-  carte: { az: 36, el: 5, at: [0, 0, 0.42], view: 0.74, sx: 0.65, sy: 0.5, room: 58, open: past(0.88, 'facade', 'film', 'vis', 'bloc'), spread: 1 },
-  corps: { az: 44, el: 9, at: [0, 0, 0.17], view: 0.84, sx: 0.62, sy: 0.5, room: 56, open: past(1, 'facade', 'film', 'vis', 'bloc', 'carte'), spread: 1 },
+  accueil: { az: 33, el: 3, at: [0, 0, 0.03], view: 0.76, sx: 0.55, sy: 0.5, room: -97, open: {}, spread: 0 },
+  facade: { az: 38, el: 4, at: [0, 0, 0.2], view: 0.79, sx: 0.66, sy: 0.5, room: -110, open: { facade: 0.4, film: 0.2 }, spread: 1 },
+  bloc: { az: 40, el: 6, at: [0, 0, 0.16], view: 0.79, sx: 0.66, sy: 0.5, room: -105, open: { vis: 0.36, aimants: 0.29, bloc: 0.22 }, gone: FRONT, spread: 1 },
+  carte: { az: 36, el: 5, at: [0, 0, 0.15], view: 0.77, sx: 0.65, sy: 0.5, room: -110, open: { carte: 0.28 }, gone: BLOCK, spread: 1 },
+  corps: { az: 46, el: 9, at: [0, 0, 0.16], view: 0.82, sx: 0.64, sy: 0.5, room: -100, open: { cadre: 0.3, ecrou: 0.23, cale: 0.17, fond: 0.07 }, gone: [...BLOCK, 'carte'], spread: 1 },
+  support: { az: 40, el: 11, at: [0, -0.006, 0.01], view: 0.46, sx: 0.64, sy: 0.5, room: -104, open: {}, gone: Object.keys(OPEN), spread: 1 },
+  eclate: { az: 56, el: 10, at: [0, 0, 0.54], view: 1.26, sx: 0.63, sy: 0.55, room: -90, open: OPEN, spread: 1 },
+  fermee: { az: 26, el: 2, at: [0, 0, 0.02], view: 0.74, sx: 0.5, sy: 0.5, room: -92, open: {}, spread: 0 },
 };
 // telephone : l'image est plus haute que large, on recentre et on recule
 const POSES_SMALL = {
   accueil: { az: 28, view: 0.86, sx: 0.47, sy: 0.53 },
-  eclate: { az: 50, el: 14, at: [0, 0, 0.47], view: 1.42, sx: 0.48, sy: 0.5 },
-  facade: { view: 0.86, sx: 0.56, sy: 0.53 },
-  bloc: { view: 0.86, sx: 0.55, sy: 0.53 },
-  carte: { view: 0.86, sx: 0.55, sy: 0.53 },
-  corps: { view: 0.96, sx: 0.52, sy: 0.53 },
+  facade: { view: 0.94, sx: 0.47, sy: 0.53 },
+  bloc: { view: 0.86, sx: 0.53, sy: 0.53 },
+  carte: { view: 0.86, sx: 0.53, sy: 0.53 },
+  corps: { view: 0.94, sx: 0.52, sy: 0.53 },
+  support: { view: 0.58, sx: 0.5, sy: 0.53 },
+  eclate: { az: 50, el: 14, at: [0, 0, 0.51], view: 1.48, sx: 0.48, sy: 0.5 },
+  fermee: { view: 0.86, sx: 0.5, sy: 0.53 },
 };
-const FRONT_FIRST = ['facade', 'film', 'vis', 'bloc', 'carte', 'cadre', 'cale', 'fond'];
 
 const clamp = (x) => Math.min(1, Math.max(0, x));
 const ease = (x) => x * x * (3 - 2 * x);
@@ -45,18 +47,26 @@ function poseOf(i) {
   return back > 1 ? { ...pose, view: pose.view * back } : pose;
 }
 
+// une piece retiree attend, invisible, a sa place dans la vue eclatee
+const stand = (pose, id) => (pose.gone?.includes(id) ? [OPEN[id], 0] : [pose.open[id] || 0, 1]);
+
 function poseAt(p) {
-  const i = Math.min(steps.length - 2, Math.floor(p)), f = p - i;
-  const a = poseOf(i), b = poseOf(i + 1), t = ease(clamp((f - 0.1) / 0.8));
-  const open = {};
-  FRONT_FIRST.forEach((id, k) => {                         // les pieces partent l'une apres l'autre, de l'avant vers l'arriere
-    const tk = ease(clamp(((f - 0.1) / 0.8) * 1.3 - 0.3 * (k / FRONT_FIRST.length)));
-    open[id] = mix(a.open[id] || 0, b.open[id] || 0, tk);
+  const i = Math.min(steps.length - 2, Math.floor(p)), a = poseOf(i), b = poseOf(i + 1);
+  const u = clamp((p - i - 0.1) / 0.8), t = ease(u), off = {}, fade = {};
+  const ids = Object.keys(OPEN), shut = !Object.keys(b.open).length;
+  const leaving = ids.some((id) => stand(a, id)[1] > stand(b, id)[1]);
+  ids.forEach((id, k) => {
+    const [from, seen] = stand(a, id), [to, kept] = stand(b, id), rank = k / ids.length;
+    // l'une apres l'autre : l'horloge s'ouvre par l'avant et se referme par l'arriere ; une piece ne sort qu'une fois
+    // la precedente en train de s'effacer
+    const wait = leaving ? (kept ? 0.3 : 0) : 0.25 * (shut ? 1 - rank : rank);
+    off[id] = mix(from, to, ease(clamp((u - wait) / 0.7)));
+    fade[id] = mix(seen, kept, ease(clamp(kept ? (u - 0.3 * (0.9 - rank)) / 0.45 : u / 0.55)));
   });
   return {
     az: mix(a.az, b.az, t), el: mix(a.el, b.el, t), at: a.at.map((v, k) => mix(v, b.at[k], t)),
     view: Math.exp(mix(Math.log(a.view), Math.log(b.view), t)), sx: mix(a.sx, b.sx, t), sy: mix(a.sy, b.sy, t),
-    room: mix(a.room, b.room, t), spread: mix(a.spread, b.spread, t), open,
+    room: mix(a.room, b.room, t), spread: mix(a.spread, b.spread, t), off, fade,
   };
 }
 
@@ -65,8 +75,9 @@ async function start() {
   const data = await (await fetch(base + 'horloge.json')).json();
   const scene = await createScene(canvas, data, base);
   if (canvas.getContext('webgl2').isContextLost()) throw new Error('contexte WebGL perdu');
+  const full = steps.findIndex((s) => s.dataset.pose === 'eclate');
   const marks = [...legend.children].map((li) => ({ li, layer: data.layers.find((l) => l.id === li.dataset.piece) }));
-  let width = 0, height = 0, now = '', shown = -1, wanted = 0, asked = false, last = 0;
+  let width = 0, height = 0, now = '', shown = -1, wanted = 0, speed = 0, asked = false, last = 0;
   const turn = { az: 0, el: 0 };
 
   const draw = () => { if (!asked) { asked = true; requestAnimationFrame(frame); } };
@@ -89,7 +100,7 @@ async function start() {
     // position dans l'histoire : i quand le texte de l'etape i est au milieu de la zone de lecture
     const line = small.matches ? height + (innerHeight - height) * 0.35 : innerHeight / 2;
     const mids = steps.map((s) => {
-      const b = (small.matches ? s.firstElementChild : s).getBoundingClientRect();
+      const b = ((small.matches && s.firstElementChild) || s).getBoundingClientRect();
       return b.top + b.height / 2;
     });
     let p = steps.length - 1;
@@ -97,17 +108,22 @@ async function start() {
       if (line < mids[i + 1]) { p = i + clamp((line - mids[i]) / (mids[i + 1] - mids[i])); break; }
     }
     wanted = p;
-    draw();
+    if (r.bottom <= 0) { shown = wanted; speed = 0; }        // scene hors de l'ecran : rien a montrer
+    else draw();
   }
 
   function frame(t) {
     asked = false;
-    const dt = Math.min(0.05, (t - last) / 1000 || 0.016);
-    last = t;
+    const dt = last ? Math.min(0.25, (t - last) / 1000) : 0.016;   // le mouvement dure autant sur une machine lente
     if (shown < 0) shown = wanted;
-    const gap = wanted - shown;
-    const step = calm.matches ? Math.round(wanted) - shown : gap * (1 - Math.exp(-dt * 9));
-    shown = Math.abs(gap) < 0.0005 && !calm.matches ? wanted : shown + step;
+    // la scene suit le defilement comme un ressort amorti, a une etape par seconde au plus (davantage si elle est loin
+    // derriere) : meme apres un saut, molette ou lien du menu, on voit les pieces bouger
+    const before = shown, lag = 0.11, top = 2 * lag * Math.max(1.1, 2.4 * (Math.abs(wanted - shown) - 0.5));
+    const gap = Math.max(-top, Math.min(top, shown - wanted)), pull = (speed + gap / lag) * dt, decay = Math.exp(-dt / lag);
+    speed = (speed - pull / lag) * decay;
+    shown += (gap + pull) * decay - gap;
+    if (Math.abs(shown - wanted) < 0.0005 && Math.abs(speed) < 0.005) { shown = wanted; speed = 0; }
+    const step = shown - before;
     if (!grip) {                                             // la main lachee, la vue revient des que l'on defile
       const back = Math.exp(-Math.abs(step) * 14);
       turn.az *= back;
@@ -118,23 +134,23 @@ async function start() {
     pose.room += az - pose.az;
     pose.az = az;
     pose.el = Math.max(-14, Math.min(42, pose.el + turn.el));
-    pose.off = pose.open;
     scene.render(pose);
-    legend.classList.toggle('visibles', Math.abs(shown - 1) < 0.14 && place(pose));
-    if (Math.abs(wanted - shown) > 0.0005 && !calm.matches) draw();
+    legend.classList.toggle('visibles', Math.abs(shown - full) < 0.14 && place(pose));
+    last = shown === wanted ? 0 : t;
+    if (last) draw();
   }
 
-  // un trait part de l'angle haut de chaque piece ; trois hauteurs, en escalier, pour que rien ne se croise.
+  // un trait part de l'angle haut de chaque piece ; les hauteurs font des escaliers, pour que rien ne se croise.
   // Renvoie faux si la vue tournee serre trop les pieces : les reperes s'effacent.
   function place(pose) {
-    const tops = marks.map(({ layer }) => scene.project(-layer.half, layer.half, (layer.back + layer.front) / 2 + pose.off[layer.id]));
+    const tops = marks.map(({ layer }) => scene.project(-layer.half, layer.half + (layer.y || 0), (layer.back + layer.front) / 2 + (pose.off[layer.id] || 0)));
     const level = Math.min(...tops.map((q) => q[1])) - 26;
     marks.forEach(({ li }, k) => {
-      const [x, y] = tops[k], top = level - 46 - ((marks.length - 1 - k + 2) % 3) * 48;
+      const [x, y] = tops[k], top = level - 46 - (k ? (marks.length + 1 - k) % 3 : 3) * 48;
       li.style.transform = `translate(${x.toFixed(1)}px, ${top.toFixed(1)}px)`;
       li.style.height = `${(y - top).toFixed(1)}px`;
     });
-    return tops.every((q, k) => !k || q[0] - tops[k - 1][0] > 20) && tops[3][0] - tops[2][0] > 60;
+    return tops.every((q, k) => !k || q[0] - tops[k - 1][0] > 20) && tops[4][0] - tops[3][0] > 60;
   }
 
   let grip = null;
