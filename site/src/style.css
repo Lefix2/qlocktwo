@@ -79,6 +79,7 @@ dt { font-weight: 700; }
 dd { max-width: 44rem; }
 
 footer { font-size: 1rem; color: var(--gris); display: grid; gap: 0.4rem; }
+footer a { white-space: nowrap; }
 footer.page { padding-top: 0; }
 
 /* ---- telephone : la scene en haut, le texte passe dessous */
