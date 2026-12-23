@@ -1,0 +1,23 @@
+* text=auto eol=lf
+
+# sources KiCad : texte, fins de ligne LF
+*.kicad_sch text eol=lf
+*.kicad_pcb text eol=lf
+*.kicad_pro text eol=lf
+*.kicad_sym text eol=lf
+*.kicad_mod text eol=lf
+
+# fichiers generes ou d'echange : pas de diff ligne a ligne
+*.dxf  text eol=lf -diff
+*.step -text -diff
+*.stl  binary
+*.wrl  -text -diff
+*.png  binary
+*.jpg  binary
+*.webp binary
+*.hdr  binary
+*.woff2 binary
+*.pdf  binary
+*.zip  binary
+*.svg  text eol=lf -diff
+site/src/vendor/*.js text eol=lf -diff linguist-vendored

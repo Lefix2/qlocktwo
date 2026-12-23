@@ -1,0 +1,48 @@
+# Controle le projet et publie la page de presentation a chaque envoi sur main.
+name: Site
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  construire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Fichiers générés et documentation à jour
+        run: python3 tools/maj.py --verifier
+      - name: Bibliothèques du noyau géométrique
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libglu1-mesa libxrender1
+      - name: Contrôles de la mécanique
+        run: uv run --directory mech python -m qlockmech check
+      - name: Construction du site
+        run: uv run --directory mech python -m qlockmech site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/dist
+
+  publier:
+    if: github.ref == 'refs/heads/main'
+    needs: construire
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v5

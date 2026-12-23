@@ -1,0 +1,36 @@
+# --- Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+
+# --- sorties regenerables (uv run python -m qlockmech export | site)
+mech/out/
+mech/exports/step/
+site/dist/
+
+# --- KiCad : fichiers locaux / temporaires
+*-backups/
+*.kicad_prl
+fp-info-cache
+*.lck
+~*.lck
+_autosave-*
+*-bak
+*.bak
+\#auto_saved_files\#
+.history/
+.konnect/baselines/
+
+# --- fabrication PCB : on versionne le zip et les CSV, pas les Gerbers en vrac
+pcb/*/fab/gerbers/
+
+# --- firmware (PlatformIO / ESP-IDF)
+.pio/
+build/
+sdkconfig.old
+
+# --- systeme
+Thumbs.db
+desktop.ini
+.DS_Store

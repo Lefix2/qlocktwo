@@ -1,0 +1,341 @@
+# =============================================================================
+#  QLOCKTWO DIY -- parametres de conception (source de verite unique)
+# =============================================================================
+#  Lu par : mech/ (modele build123d), pcb/scripts/ (placement KiCad),
+#           firmware/ (generation de la table des LED).
+#
+#  REPERE "HORLOGE" (identique au repere KiCad de la carte principale) :
+#    origine = coin haut-gauche du corps, VU DE FACE
+#    x -> droite (0..450)      y -> BAS (0..450)       unites : mm
+#    profondeur d : 0 = face avant du corps (cadre en MDF), negatif vers l'arriere.
+#  Correspondance avec le modele Fusion v1 : X = x, Z = y, Y = d.
+# =============================================================================
+
+[meta]
+name = "QLOCKTWO DIY 45"
+revision = "2.10"
+# Etat du projet, cite tel quel par le README et le site.
+status = "mécanique et carte dessinées et contrôlées, encore jamais fabriquées. Le programme de l'ESP32 reste à écrire."
+
+# ----------------------------------------------------------------------------
+[body]
+size = 450.0                 # corps carre
+frame_w = 15.0               # largeur du cadre du corps, comme l'originale
+# OUVERTURE PAR L'AVANT, comme l'originale : 18 mm (21 mm avec la facade, 22 pour
+# l'originale). Deux epaisseurs de MDF seulement, 5 et 3 mm. De l'avant vers l'arriere :
+#   - L1, L2, L3 (5) : couronnes du cadre, de `frame_w` de large ;
+#   - L4 (3) : cale de fond, au format du bloc, logee DANS le cadre et collee sur le fond.
+#     Elle est evidee seulement au droit des composants du dos de la carte ; la carte se
+#     pose dessus, les 16 vis s'y prennent et l'ecrou de l'accroche y est noye ;
+#   - fond (3) : plaque pleine, percee des seules interfaces (voir [back_panel]).
+# Sur L4 : la carte unique, puis le bloc lumiere (panneaux L2 et L1, voir [block]). Une
+# plaque porte le meme nom partout : la couronne L1 et le panneau L1 du bloc se decoupent
+# l'un dans l'autre, de meme pour L2. La couronne L3, cachee contre le fond, est faite de
+# deux equerres prises dans ces deux memes plaques, autour des couronnes L1 et L2.
+# Le bloc arrive 0.4 mm en retrait du cadre (3 x 5 - 3 - 1.6 - 2 x 5) ; le film diffusant
+# (0.25) en reprend l'essentiel, il reste 0.15 mm.
+# 16 vis a bois a tete fraisee traversent le bloc et la carte, se prennent dans L4 et
+# finissent dans le fond, qui n'est pas perce : la carte est tenue en sandwich, aucun trou
+# ne traverse l'horloge.
+[[body.layer]]
+id = "L1"
+name = "couronne avant du cadre"
+t = 5.0
+[[body.layer]]
+id = "L2"
+name = "couronne du milieu"
+t = 5.0
+[[body.layer]]
+id = "L3"
+name = "couronne arriere, en deux equerres"
+t = 5.0
+[body.plate]
+id = "L4"
+name = "cale de fond dans le cadre, evidee au droit des composants"
+t = 3.0
+
+[block]                      # bloc lumiere : panneaux L1 + L2 colles, poses sur la carte
+corner_r = 8.0               # rayon des angles de l'ouverture du cadre
+clearance = 0.3              # jeu par cote entre le bloc (ou la plaque L4) et le cadre
+# 16 vis a bois (agglomere) 3 x 16 a tete fraisee, mises par l'avant, aux emplacements
+# releves sur l'originale : 2 par angle, 1 au milieu de chaque cote, 4 entre les puits.
+# La tete se noie dans le panneau L1, au ras de la face avant du bloc : le film passe par
+# dessus. La tige traverse librement L1, L2 et la carte ; elle ne mord que dans L4, la
+# pointe finit dans le fond. Tous les trous sont faits au laser, sauf les fraisures.
+# Cotes d'une 3 x 16 : agrement ETA-12/0114 (SPAX : tete 5.6 a 6.0, ame 1.7 a 2.0, pointe
+# d'environ 4.2) et fiche Wurth ASSY 3.0 (tete 5.9, ame 1.95, pointe a 20 deg, soit 5.5).
+screw_d = 3.0
+screw_len = 16.0             # longueur totale, tete comprise
+screw_len_max = 17.0         # longueur REELLE a ne pas depasser : une "16" SPAX fait de 16.0 a 17.5
+screw_head_d = 6.0
+screw_head_h = 1.8
+screw_core_d = 2.0           # ame du filet
+screw_pitch = 1.5
+screw_tip = 5.5              # pointe conique : L4 est tout entiere dans cette zone, d'ou un petit avant-trou
+screw_clear_d = 3.4          # trou laser des panneaux L1 et L2 : la vis doit y passer sans mordre, pour serrer
+screw_sink_d = 6.4           # fraisure a 90 deg, a la main : la tete arrive 0.2 mm sous la face avant
+screw_pilot_d = 1.0          # avant-trou laser dans L4 (rien dans le fond)
+screws = [
+  [47.5, 27.5], [225.0, 27.5], [402.5, 27.5],
+  [27.5, 47.5],                [422.5, 47.5],
+  [154.5, 163.222],            [295.5, 163.222],     # entre les puits (colonnes 3-4 et 8-9, rangees 3-4)
+  [27.5, 225.0],               [422.5, 225.0],
+  [154.5, 286.778],            [295.5, 286.778],     # entre les puits (rangees 7-8)
+  [27.5, 402.5],               [422.5, 402.5],
+  [47.5, 422.5], [225.0, 422.5], [402.5, 422.5],
+]
+[[block.panel]]
+id = "L1"
+name = "panneau avant du bloc (puits, aimants, fraisures des vis)"
+t = 5.0
+[[block.panel]]
+id = "L2"
+name = "panneau arriere du bloc (puits, trous des vis, fond des trous d'aimants)"
+t = 5.0
+
+# ----------------------------------------------------------------------------
+[cavities]
+# Evidements de la plaque L4, au droit de ce qui est soude au dos de la carte :
+# x0, y0, x1, y1 en repere horloge. Ceux des boutons sont deduits des interfaces.
+# `pcb/scripts/main_layout.py check` verifie que toute empreinte du dos de la carte
+# tombe dans un evidement.
+corner_r = 2.0               # rayon des angles
+margin = 1.0                 # jeu mini entre un composant et le bord de son evidement
+button = 15.0                # evidement carre autour de chaque bouton (collerette du cabochon)
+boxes = [
+  { name = "donnees LED (U5, C213)",         box = [70.5, 71.5, 85.0, 95.0] },
+  { name = "angle haut droit (C212, R23)",   box = [369.5, 76.5, 378.5, 84.5] },
+  { name = "capteur de lumiere",             box = [220.0, 96.0, 230.0, 110.0] },
+  { name = "horloge temps reel",             box = [259.5, 121.0, 269.5, 129.5] },
+  { name = "condensateur C210",              box = [200.0, 277.5, 208.0, 283.5] },
+  { name = "USB-C, alimentation, BOOT/RESET", box = [215.5, 277.5, 253.5, 303.5] },
+  { name = "regulateur 3V3",                 box = [260.0, 355.0, 273.5, 370.0] },
+  { name = "ESP32 et antenne",               box = [268.0, 357.5, 320.0, 399.7] },
+  { name = "pile",                           box = [308.5, 340.5, 331.5, 358.0] },
+  { name = "angle bas gauche (C211)",        box = [71.5, 364.5, 77.0, 372.5] },
+  { name = "angle bas droit (C214, R24)",    box = [365.0, 360.5, 374.0, 378.0] },
+]
+
+[facade]
+t = 3.0                      # acrylique peint au dos + grave (lettres en miroir)
+diffuser_t = 0.25            # film diffusant entier, colle sur la face avant du bloc par-dessus les vis et les aimants
+diffuser_margin = 0.5        # retrait du film par rapport au bord du bloc
+svg = "mech/assets/facade_fr_mirrored.svg"
+svg_is_mirrored = true
+
+# ----------------------------------------------------------------------------
+[grid]                       # 110 lettres, 1 LED par lettre
+cols = 11
+rows = 10
+x_first = 84.0               # centre de la 1re colonne
+x_last = 366.0               # centre de la derniere colonne (pas 28.2)
+y_first = 86.0               # centre de la 1re rangee
+y_last = 364.0               # centre de la derniere rangee (pas 30.889)
+well_d = 25.0                # diametre des puits de lumiere
+letters = [
+  "ILNESTODEUX",
+  "QUATRETROIS",
+  "NEUFUNESEPT",
+  "HUITSIXCINQ",
+  "MIDIXMINUIT",
+  "ONZERHEURES",
+  "MOINSOLEDIX",
+  "ETRQUARTPMD",
+  "VINGT-CINQU",
+  "ETSDEMIEPAM",
+]
+
+[minutes]                    # 4 points d'angle, ordre horaire depuis haut-gauche
+inset = 25.0                 # distance du centre aux bords du corps
+dot_d = 3.6                  # point dans la facade
+well_d = 12.0                # puits dans L1/L2 (v1 : 25)
+order = ["TL", "TR", "BR", "BL"]   # minute +1, +2, +3, +4
+# Les 4 LED sont soudees sur la carte principale (D111..D114), plus de carte satellite.
+
+# ----------------------------------------------------------------------------
+[leds]
+# Chaine de donnees : matrice en serpentin (meme numerotation que le PCB v1.0),
+# D1 = lettre haut-gauche, 1re rangee de gauche a droite, 2e de droite a gauche,
+# etc. ; puis les 4 LED des minutes (D111..D114), soudees aux angles de la meme
+# carte, dans l'ordre `minutes_chain`.
+matrix_start = "TL"
+matrix_first_row_dir = "LTR"
+minutes_chain = ["BL", "TL", "TR", "BR"]   # ordre electrique apres D110
+type = "WS2812B-5050"
+height = 1.6
+
+# ----------------------------------------------------------------------------
+[pcb.main]
+kicad_offset = [-20.0, -22.0]   # coordonnees KiCad = coordonnees horloge + offset (herite du v1.0)
+x = 16.0                     # coin haut-gauche de la carte
+y = 16.0
+w = 418.0
+h = 418.0
+corner_r = 7.5
+t = 1.6
+edge_clearance = 1.0         # jeu par cote entre la carte et l'ouverture du cadre
+screw_hole_d = 3.5           # 16 trous non metallises, aux positions de block.screws
+# Decoupe sous et autour de l'antenne de l'ESP32 (ni FR4 ni cuivre) : x0, y0, x1, y1.
+# Le module n'est plus en bord de carte : 15 mm de degagement de chaque cote et au-dela.
+# Elle commence 2 mm sous les puits de la derniere rangee (y = 376.5) : aucun puits ne
+# doit voir un trou de la carte.
+antenna_cutout = [273.0, 378.5, 318.0, 397.7]
+antenna_cutout_r = 2.0
+
+# ----------------------------------------------------------------------------
+#  Interfaces arriere : tout est soude au dos de la carte principale, loge dans
+#  un evidement de la plaque L4 (3 mm), et traverse le fond colle (3 mm). Hauteurs
+#  mesurees depuis la face arriere du PCB.
+# ----------------------------------------------------------------------------
+[interfaces.buttons]
+# Poussoirs CMS 4.5 x 4.5 x 5 mm (corps 3.0) coiffes d'un cabochon imprime en
+# 3D, rond et noir comme sur l'originale. Ordre de l'originale vu de l'arriere,
+# de gauche a droite : luminosite, 1 min, 5 min, 60 min.
+y = 364.0
+x = [255.0, 235.0, 215.0, 195.0]
+functions = ["brightness", "min1", "min5", "hour"]
+labels = ["soleil", "1", "5", "60"]   # reperes graves dans le fond, sous chaque bouton
+body = [4.5, 4.5, 3.0]
+plunger_d = 2.4
+height = 5.0
+travel = 0.25
+lcsc = "C2689518"            # C&K PTS647SM50SMTR2LFS, 5 mm, 1.8 N (la version 7 mm C2800043 est en stock faible)
+# Cabochon : disque visible + collerette retenue derriere le fond ; il repose
+# sur le poussoir, le trou du fond le guide.
+hole_d = 9.6                 # trou dans le fond
+cap_d = 9.0                  # disque visible
+cap_proud = 0.4              # depassement nominal au-dela du fond
+flange_d = 12.5
+flange_t = 1.0
+flange_gap = 0.5             # jeu nominal collerette / face interieure du fond (pas de precontrainte)
+socket_d = 3.4               # logement du poussoir (jeu lateral +- 0.5)
+skirt_inner_d = 7.2          # degagement autour du corps du poussoir (diagonale 6.4)
+skirt_clear = 0.35           # jeu au-dessus du corps du poussoir, bouton enfonce
+cap_chamfer = 0.3            # chanfrein du bord visible
+
+[interfaces.usb]
+# USB-C vertical 16 broches CMS, embouchure a 0.5 mm au-dela du fond.
+x = 225.0
+y = 286.778                  # entre les rangees 7 et 8, sur l'axe vertical
+long_axis = "x"              # grand axe horizontal
+body = [3.2, 8.94]           # epaisseur x largeur de la coque
+height = 6.5
+panel_slot = [4.6, 10.4]     # lumiere oblongue dans le fond (jeu 0.7 par cote)
+lcsc = "C3151748"            # SHOU HAN TYPE-C 16PLT-H6.5
+
+[interfaces.als]
+# Capteur de lumiere ambiante VEML7700 (I2C), vise l'arriere comme l'originale.
+# Place au-dessus de l'equerre murale pour voir la lumiere du mur.
+x = 225.0
+y = 101.444                  # entre les rangees 1 et 2
+hole_d = 5.0
+body = [6.8, 3.0, 2.35]
+lcsc = "C1850416"            # VEML7700-TT (vue de dessus)
+
+[interfaces.hang]
+# Vis de retenue (accroche au trou de serrure de l'equerre) : la seule vis a metaux, dans un
+# ecrou emmanche dans un logement six pans de la plaque L4. Elle est tiree vers le mur :
+# l'ecrou s'appuie directement sur le fond, la colle ne fait que le tenir en place.
+# Cette vis porte seule toute l'horloge, et tirer le bas de l'horloge
+# multiplie l'effort par 16 : elle est en M5, avec un ecrou bas qui loge dans L4.
+x = 225.0
+y = 132.333                  # entre les rangees 2 et 3
+screw_d = 5.0
+screw_len = 12.0             # longueur sous tete
+head_d = 9.5                 # tete cylindrique bombee M5 (ISO 7045)
+head_h = 3.7
+head_play = 0.4              # jeu entre la tete de la vis et la plaque du trou de serrure
+nut_af = 8.0                 # ecrou M5 bas (ISO 4035, ex DIN 439)
+nut_af_min = 7.78
+nut_t = 2.7
+nut_pocket_af = 7.9          # cote finie du logement (trait de laser compense), deux plats horizontaux
+panel_hole_d = 5.2           # trou du fond
+
+[interfaces.esp]
+# ESP32-S3-MINI-1, antenne vers le bas, au-dessus de la decoupe d'antenne de la carte.
+x = 295.5                    # entre les colonnes 8 et 9
+y_antenna_end = 382.7        # extremite du module cote antenne
+body = [15.4, 20.5, 2.4]
+antenna_len = 6.0
+lcsc = "C2913206"            # ESP32-S3-MINI-1-N8
+
+[interfaces.battery]
+# Pile CR1220 de sauvegarde de l'horloge temps reel (RV-3032-C7), clip CMS de
+# 3.38 mm de haut, a cote de l'ESP32. Pas de trappe : la pile dure plus de dix
+# ans, on la change en ouvrant l'horloge.
+# Le clip est plus haut que la plaque L4 (3 mm) : la face interieure du fond est
+# creusee de `fond_recess` dans l'evidement de la pile (invisible de l'exterieur).
+x = 320.0
+y = 349.0
+body = [19.5, 12.3, 3.38]
+fond_recess = 0.6
+lcsc = "C964818"             # MYOUNG MY-1220-03
+
+[interfaces.service]
+# Poussoirs BOOT et RESET de l'ESP32 (1.5 mm de haut), alignes sous le port USB.
+# Un trou d'epingle dans le fond en face de chacun : un trombone suffit.
+hole_d = 2.5
+boot = [221.0, 295.0]
+reset = [229.0, 295.0]
+labels = ["B", "R"]          # reperes graves sous chaque trou (boot, reset)
+label_h = 2.5
+label_dy = 4.0
+switch_h = 1.5
+lcsc = "C318884"             # XKB TS-1187A-B-A-B
+
+# ----------------------------------------------------------------------------
+[magnets]                    # maintien de la facade
+# Aimants disques disponibles, mesures au pied a coulisse : 19.70 x 4.5. Ils sont DERRIERE le
+# film, qui reste entier comme sur l'originale. Huit trous dans le seul panneau L1 ; L2 en
+# fait le fond. L'aimant est au ras de la face avant du bloc, les 0.5 mm qui restent
+# derriere lui sont remplis d'epoxy.
+# En face de chacun, une pastille d'acier de 30 x 0.3 (en stock) collee au dos de la facade.
+# Entre le film et le ras du cadre il n'y a que 0.15 mm : la facade, posee sur ses pastilles,
+# reste a 0.2 mm du cadre.
+positions = [
+  [45.0, 45.0], [225.0, 45.0], [405.0, 45.0],
+  [45.0, 225.0],               [405.0, 225.0],
+  [45.0, 405.0], [225.0, 405.0], [405.0, 405.0],
+]
+d = 19.7
+t = 4.5
+hole_d = 20.2                # trou du panneau L1
+steel_d = 30.0               # pastille : elle deborde de l'aimant, c'est la que passe le flux
+steel_t = 0.3
+steel_glue_t = 0.05          # colle ou adhesif entre la pastille et la facade
+
+# ----------------------------------------------------------------------------
+[back_panel]
+t = 3.0                      # fond plein, colle sous le cadre et sous L4 : ne se demonte pas
+label_h = 4.0                # hauteur des reperes graves sous les boutons
+label_dy = 9.5               # distance bouton -> repere (vers le bas de l'horloge)
+# Pas de tourillons : couronnes et fond s'alignent sur leurs bords exterieurs, les deux
+# panneaux du bloc sur les leurs. L4 se cale dans le cadre et se centre avec la vis de
+# l'accroche murale, passee par le fond dans son ecrou pendant le collage.
+
+# ----------------------------------------------------------------------------
+[laser]
+# Une seule coupe entre deux pieces voisines d'une meme plaque : la couronne et le panneau
+# du bloc (le trait fait le jeu), la couronne et l'equerre qui l'entoure.
+stock = [500.0, 500.0]       # format de plaque a prevoir : 2 en 5 mm, 2 en 3 mm
+
+# ----------------------------------------------------------------------------
+[wall_bracket]               # equerre murale, geometrie reprise de "WallFix" v1
+x = 105.0
+y = 111.0
+size = 240.0
+t = 20.0
+member_w = 33.5              # largeur des montants (ouverture 173 x 173)
+recess_depth = 3.0           # 4 allegements en face avant
+recess_x = [[138.5, 208.25], [241.75, 311.5]]
+keyhole_entry_d = 11.0
+keyhole_slot_d = 5.4
+keyhole_entry_dy = -9.0      # entree au-dessus du point d'accroche
+keyhole_plate_t = 6.4
+head_cavity = 21.0           # logement de la tete de vis, cote mur
+conduit_w = 18.0             # passage du cable, montant bas
+conduit_depth = 15.0
+wall_screw_d = 3.4
+wall_screw_cbore_d = 6.4
+wall_screw_cbore_depth = 5.0
+wall_screw_inset = 17.5      # depuis les bords de l'equerre

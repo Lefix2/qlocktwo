@@ -1,0 +1,246 @@
+(footprint "KEY-SMD_4P-L4.5-W4.5-P3.00-LS6.5-TL"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "C&K PTS647 Sx50 SMTR2 (4.5 x 4.5 mm, hauteur 5 mm), empreinte EasyEDA C2689518 / C2800043 ; modele 3D KiCad SW_SPST_PTS647Sx50")
+	(property "Reference" "REF**"
+		(at 0 -5.5 0)
+		(layer "F.SilkS")
+		(uuid "ffa1c44b-7dd6-4568-9ced-36a8dc9f1d91")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "KEY-SMD_4P-L4.5-W4.5-P3.00-LS6.5-TL"
+		(at 0 5.5 0)
+		(layer "F.Fab")
+		(uuid "dfbbc1eb-4eee-47b6-86e8-d43dd6d6db7d")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "d1dd89f5-dd78-4fc3-85d1-1fa6a4a16591")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "3e07af96-7252-473b-af20-4bb6a1ad8136")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "LCSC Part" "C2800043"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "c92dfb8a-549e-494f-a14b-bed69064bc53")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(attr smd)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -2.29 -2.29)
+		(end -2.29 -2.23)
+		(stroke
+			(width 0.25)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "84b45f83-6243-4d4c-ac08-23d32ab05c59")
+	)
+	(fp_line
+		(start -2.29 -0.77)
+		(end -2.29 0.77)
+		(stroke
+			(width 0.25)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "a533ae34-75c9-44a3-8665-2c53bb08b046")
+	)
+	(fp_line
+		(start -2.29 2.23)
+		(end -2.29 2.29)
+		(stroke
+			(width 0.25)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "a5094b85-be7f-44f8-ad50-8c15b7c2d1d1")
+	)
+	(fp_line
+		(start -2.29 2.29)
+		(end 2.29 2.29)
+		(stroke
+			(width 0.25)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "3a41f002-d4ea-4193-9260-9eec383bfe52")
+	)
+	(fp_line
+		(start 2.29 -2.29)
+		(end -2.29 -2.29)
+		(stroke
+			(width 0.25)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "60d1eee5-99be-446a-ae4a-312e2a0e0bb3")
+	)
+	(fp_line
+		(start 2.29 -2.23)
+		(end 2.29 -2.29)
+		(stroke
+			(width 0.25)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "1d03ff2f-9ff0-4ce9-a33e-9731b162a532")
+	)
+	(fp_line
+		(start 2.29 0.77)
+		(end 2.29 -0.77)
+		(stroke
+			(width 0.25)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "47feb581-0204-40d9-b750-65aa89bff545")
+	)
+	(fp_line
+		(start 2.29 2.29)
+		(end 2.29 2.23)
+		(stroke
+			(width 0.25)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "4973473e-43d3-4284-8705-207e63fafcd6")
+	)
+	(fp_circle
+		(center -3.25 -2.25)
+		(end -3.22 -2.25)
+		(stroke
+			(width 0.06)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.SilkS")
+		(uuid "c50aa086-58cf-4930-aa4b-363da5bb553e")
+	)
+	(fp_circle
+		(center 0 0)
+		(end 1.15 0)
+		(stroke
+			(width 0.25)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.SilkS")
+		(uuid "d15e589e-54a1-4226-ba47-357eacdc4bda")
+	)
+	(fp_line
+		(start -2.25 -2.25)
+		(end 2.25 -2.25)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "40e984f0-5f66-4f6b-b646-1762f1271631")
+	)
+	(fp_line
+		(start -2.25 2.25)
+		(end -2.25 -2.25)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "5aeb6569-769e-40d9-a8f2-eff139120c8a")
+	)
+	(fp_line
+		(start 2.25 -2.25)
+		(end 2.25 2.25)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "fadf3695-c994-4f53-aead-ff3bf5b53ce6")
+	)
+	(fp_line
+		(start 2.25 2.25)
+		(end -2.25 2.25)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "07405154-5751-4223-a85f-e0b3cf1a37d9")
+	)
+	(fp_text user "${REFERENCE}"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(uuid "a92dce31-bc92-4566-979c-c90274112e7d")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(pad "1" smd rect
+		(at -3.05 -1.5)
+		(size 1.5 1)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "c5f12458-b61d-4500-90d9-1275d8bb438a")
+	)
+	(pad "2" smd rect
+		(at 3.05 -1.5)
+		(size 1.5 1)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "1a3d4860-b1c0-4955-b4b4-1bb79cb878a1")
+	)
+	(pad "3" smd rect
+		(at -3.05 1.5)
+		(size 1.5 1)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "2a160074-4a25-49bf-9084-e1feff278667")
+	)
+	(pad "4" smd rect
+		(at 3.05 1.5)
+		(size 1.5 1)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "b473c885-229e-4d14-ac19-5424759df532")
+	)
+	(embedded_fonts no)
+	(model "${KICAD10_3DMODEL_DIR}/Button_Switch_SMD.3dshapes/SW_SPST_PTS647Sx50.step"
+    (offset (xyz 0 0 0))
+    (scale (xyz 1 1 1))
+    (rotate (xyz 0 0 0)))
+)

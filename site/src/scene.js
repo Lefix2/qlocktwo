@@ -1,0 +1,371 @@
+// Scene 3D : l'horloge accrochee au mur d'un salon, l'heure en lettres allumees et la vue eclatee.
+// Le modele vient de `qlockmech site`. Repere : metres, origine au centre de l'horloge sur le mur,
+// X a droite, Y vers le haut, Z vers la piece.
+import {
+  AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, CustomToneMapping, EquirectangularReflectionMapping,
+  GLTFLoader, Group, HDRLoader, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  PerspectiveCamera, PlaneGeometry, PMREMGenerator, Scene, ShaderChunk, ShaderMaterial, SRGBColorSpace, Vector3, Vector4,
+  WebGLRenderer,
+} from './vendor/three.min.js';
+
+const RAD = Math.PI / 180;
+const FOV = 24;
+const WALL_END = 0.36;                                     // le mur s'arrete a droite de l'horloge, la piece continue
+const LIGHT = { x: -1.5, y: 1.15, z: 4.0, w: 0.55, h: 0.8 };  // fenetre derriere le visiteur : centre et demi-cotes
+const STRIP = { yaw0: -50, yaw1: 200, tan: 1.1 };          // cadrage de salon.webp (site/outils/decor.py)
+const ROOM_ZOOM = 3;                                       // la photo est "reculee" : trois fois plus de piece dans le cadre
+
+// Meme courbe que l'arriere-plan (decor.py) : horloge et piece sortent du meme "appareil photo".
+ShaderChunk.tonemapping_pars_fragment = ShaderChunk.tonemapping_pars_fragment.replace(
+  /vec3 CustomToneMapping\(\s*vec3 color\s*\)\s*\{[^}]*\}/,
+  `vec3 CustomToneMapping( vec3 color ) {
+    color *= toneMappingExposure;
+    return saturate( color * ( 2.51 * color + 0.03 ) / ( color * ( 2.43 * color + 0.59 ) + 0.14 ) );
+  }`);
+
+// ---------------------------------------------------------------- ombres
+// Toutes les pieces sont des plaques carrees, centrees et paralleles : l'ombre ambiante et l'ombre
+// douce de la fenetre ont une formule exacte, sans carte d'ombre.
+const SHADE = /* glsl */`
+#define PLATES 7
+uniform vec4 uPlate[PLATES];    // z arriere, z avant, demi-cote, demi-cote du vide (cadre)
+uniform float uSolid[PLATES];   // 1 = opaque, 0 = sortie du champ
+uniform vec4 uGrid;             // centre de la 1re lettre, pas en x et en y
+uniform vec4 uLit[29];          // 114 cellules, 4 par vecteur
+uniform vec3 uKey;
+uniform float uSpread;          // 0 = fermee, 1 = eclatee
+uniform float uEdge;            // teinte des chants du bois, bruns apres le laser
+varying vec3 vW, vN;
+varying float vCell;
+
+float lit(float id) {
+  int i = int(id + .5);
+  return i < 114 ? uLit[i >> 2][i & 3] : 0.;
+}
+float quarter(float a, float b) {
+  float x = sqrt(1. + a * a), y = sqrt(1. + b * b);
+  return a / x * atan(b / x) + b / y * atan(a / y);
+}
+// part du demi-espace cachee par un carre parallele de demi-cote s, a la distance g
+float hides(vec2 p, float s, float g) {
+  vec2 a = (s - p) / g, b = (s + p) / g;
+  return (quarter(a.x, a.y) + quarter(a.x, b.y) + quarter(b.x, a.y) + quarter(b.x, b.y)) / 6.2831853;
+}
+float openSky(vec3 p, float side) {
+  float best = 9., s = 0., ring = 0.;
+  for (int k = 0; k < PLATES; k++) {
+    float g = side > 0. ? uPlate[k].x - p.z : p.z - uPlate[k].y;
+    if (k != CADRE && g > 2e-5 && g < best && uSolid[k] > .5) { best = g; s = uPlate[k].z; }
+  }
+  vec4 c = uPlate[CADRE];
+  float g = side > 0. ? c.x - p.z : p.z - c.y;
+  if (g > 2e-5) ring = uSolid[CADRE] * (hides(p.xy, c.z, g) - hides(p.xy, c.w, g));
+  return (s > 0. ? 1. - hides(p.xy, s, best) : 1.) * (1. - ring);
+}
+float overlap(float c, float h, float s) { return max(min(c + h, s) - max(c - h, -s), 0.) / (2. * h); }
+float window(vec3 p) {
+  float v = 1.;
+  for (int k = 0; k < PLATES; k++) {
+    float g = uPlate[k].x - p.z;
+    if (g < 2e-5) continue;
+    float t = g / (LZ - p.z);
+    vec2 c = mix(p.xy, vec2(LX, LY), t), h = vec2(LW, LH) * t;
+    float cover = overlap(c.x, h.x, uPlate[k].z) * overlap(c.y, h.y, uPlate[k].z);
+    if (uPlate[k].w > 0.) cover -= overlap(c.x, h.x, uPlate[k].w) * overlap(c.y, h.y, uPlate[k].w);
+    v *= 1. - uSolid[k] * cover;
+  }
+  return v;
+}
+float wellView(float d, float r) { float q = max(d, 0.) / r; return (q * q + 2.) / sqrt(q * q + 4.) - q; }
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f *= f * (3. - 2. * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+`;
+
+const LIGHT_AND_SHADE = /* glsl */`
+{
+  float side = vN.z, ao;
+  vec3 from = vW;
+#ifdef WELLS
+  bool well = vCell < 200. && abs(side) < .5;
+  if (well) { from.z = uPlate[BLOC].y; side = 1.; }
+#endif
+  ao = openSky(from, side) * (side < 0. ? .55 : 1.);
+#ifdef WELLS
+  if (well) {
+    float r = vCell < 109.5 ? .0125 : .006;
+    ao = wellView(uPlate[BLOC].y - vW.z, r) * ao + wellView(vW.z - uPlate[BLOC].x, r) * openSky(vec3(vW.xy, uPlate[BLOC].x), -1.) * .5;
+  }
+#endif
+  if (abs(side) < .5) ao = dot(vW.xy, vN.xy) > 0. ? .9 - .45 * exp(-vW.z / .02) : .4;
+  reflectedLight.indirectDiffuse *= ao;
+  reflectedLight.indirectSpecular *= mix(ao, 1., .15);
+  vec3 toLight = vec3(LX, LY, LZ) - vW;
+  float facing = dot(vN, normalize(toLight));
+  if (facing > 0.) reflectedLight.directDiffuse += material.diffuseColor * uKey * facing * window(vW) * LZ * LZ / dot(toLight, toLight);
+}
+`;
+
+const V_COMMON = `#include <common>
+#ifdef CELLS
+attribute float _cell;
+#endif
+varying vec3 vW, vN;
+varying float vCell;`;
+const V_BEGIN = `#include <begin_vertex>
+vW = (modelMatrix * vec4(position, 1.)).xyz;
+vN = normal;
+#ifdef CELLS
+vCell = _cell;
+#else
+vCell = 255.;
+#endif`;
+
+// ---------------------------------------------------------------- matieres
+// `hook` corrige la teinte (diffuseColor), `glow` la lumiere emise (totalEmissiveRadiance, qui vaut `shine`
+// fois la couleur des LED). Deux matieres au meme code partagent le meme programme : a la premiere visite,
+// c'est la compilation des programmes qui fait attendre.
+const MDF = /* glsl */`
+  float cut = 1. - smoothstep(.5, .8, abs(vN.z));
+  float fib = noise(vW.xy * 900.) * .5 + noise(vW.yx * vec2(260., 330.)) * .5;
+  diffuseColor.rgb *= mix(.93 + .14 * fib, uEdge, cut);`;
+const WELL = /* glsl */`
+  float r = vCell < 109.5 ? .0125 : .006, h = (vW.z - uPlate[BLOC].x) / r + .12, q = 1. + h * h;
+  totalEmissiveRadiance *= abs(vN.z) < .5 ? diffuseColor.rgb * lit(vCell) * (.5 + 9. * h / (q * q)) * mix(1., .55, uSpread) : vec3(0.);`;
+const LIT = 'totalEmissiveRadiance *= lit(vCell);';
+const LOOKS = {
+  acrylique: { color: 0x050505, rough: 0.05, env: 1, turn: 288 },     // turn : ce que la facade reflete du salon (degres)
+  lettres: { color: 0x5c5b59, rough: 0.9, shine: 5, glow: LIT },
+  film: { color: 0xe9e8e4, rough: 0.55, shine: 1.5, glow: /* glsl */`
+    vec2 g = (vW.xy - uGrid.xy) / uGrid.zw, n = clamp(floor(g + .5), vec2(0.), vec2(10., 9.));
+    float d = length((g - n) * uGrid.zw);
+    totalEmissiveRadiance *= lit(n.y * 11. + n.x) * (1. - smoothstep(mix(.011, .003, uSpread), .0135, d));` },
+  mdf: { color: 0xb79d7d, rough: 0.85, wells: true, hook: MDF, edge: 0.42, shine: 1, glow: WELL },
+  chant: { color: 0xb79d7d, rough: 0.8, wells: true, hook: MDF, edge: 0.62, shine: 1, glow: WELL },
+  carte: { color: 0xffffff, rough: 0.32, board: true },
+  led: { color: 0xf2f1ec, rough: 0.5 },
+  fenetres: { color: 0xc9bf9a, rough: 0.3, shine: 14, glow: LIT },
+  acier: { color: 0xb9bcc0, rough: 0.32, metal: 1 },
+  nickel: { color: 0xc9c7c2, rough: 0.2, metal: 1 },
+  laiton: { color: 0xb9bcc0, rough: 0.35, metal: 1 },
+  noir: { color: 0x17181a, rough: 0.5 },
+  blanc: { color: 0xe6e5e1, rough: 0.6 },
+};
+
+export async function createScene(canvas, data, base) {
+  const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.toneMapping = CustomToneMapping;
+  renderer.toneMappingExposure = 0.6;
+  const scene = new Scene();
+  const camera = new PerspectiveCamera(FOV, 1, 0.05, 30);
+
+  // images decodees hors du fil principal ; la premiere ligne est le haut (v vers le bas)
+  const texture = async (name) => {
+    const t = new CanvasTexture(await createImageBitmap(await (await fetch(base + name)).blob()));
+    t.colorSpace = SRGBColorSpace;
+    t.flipY = false;
+    return t;
+  };
+  const [gltf, hdr, room, face, back] = await Promise.all([
+    new GLTFLoader().loadAsync(base + 'horloge.glb'), new HDRLoader().loadAsync(base + 'salon.hdr'),
+    texture('salon.webp'), texture('carte_face.webp'), texture('carte_dos.webp'),
+  ]);
+  hdr.mapping = EquirectangularReflectionMapping;
+  const pmrem = new PMREMGenerator(renderer);
+  scene.environment = pmrem.fromEquirectangular(hdr).texture;
+  hdr.dispose();
+  pmrem.dispose();
+  const maxAniso = renderer.capabilities.getMaxAnisotropy();
+  for (const t of [face, back]) {
+    t.anisotropy = Math.min(8, maxAniso);
+    t.minFilter = LinearMipmapLinearFilter;
+  }
+  room.generateMipmaps = false;
+  room.minFilter = LinearFilter;
+
+  // -------------------------------------------------------------- valeurs partagees par les matieres
+  const order = data.layers.map((l) => l.id);
+  const plates = data.layers.filter((l) => l.half);
+  const U = {
+    uPlate: { value: plates.map((l) => new Vector4(l.back, l.front, l.half, l.hole || 0)) },
+    uSolid: { value: plates.map(() => 1) },
+    uGrid: { value: new Vector4(data.cells[0][0], data.cells[0][1], data.cells[1][0] - data.cells[0][0], data.cells[11][1] - data.cells[0][1]) },
+    uLit: { value: Array.from({ length: 29 }, () => new Vector4()) },
+    uKey: { value: new Color(1.0, 0.99, 0.97).multiplyScalar(0.7) },
+    uSpread: { value: 0 },
+    uFace: { value: face },
+    uBack: { value: back },
+  };
+  const glow = new Color(1.0, 0.9, 0.76);
+  const plate = (id) => plates.findIndex((l) => l.id === id);
+  const defines = { BLOC: plate('bloc'), CADRE: plate('cadre'), CARTE: plate('carte'), LX: LIGHT.x.toFixed(4), LY: LIGHT.y.toFixed(4), LZ: LIGHT.z.toFixed(4), LW: LIGHT.w.toFixed(4), LH: LIGHT.h.toFixed(4) };
+
+  function material(look, cells) {
+    const m = new MeshStandardMaterial({ color: look.color, roughness: look.rough, metalness: look.metal || 0, envMapIntensity: look.env || 1, dithering: !!look.dither });
+    if (look.turn !== undefined) {
+      m.envMap = scene.environment;
+      m.envMapRotation.y = look.turn * RAD;
+    }
+    Object.assign(m.defines, defines, cells ? { CELLS: 1 } : {}, look.wells ? { WELLS: 1 } : {});
+    if (look.shine) m.emissive.copy(glow).multiplyScalar(look.shine);
+    m.customProgramCacheKey = () => [look.hook, look.glow, look.wells, look.board, cells].join();
+    m.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, U, { uEdge: { value: look.edge || 1 } });
+      s.vertexShader = s.vertexShader.replace('#include <common>', V_COMMON).replace('#include <begin_vertex>', V_BEGIN);
+      const swap = (what, by) => {
+        s.fragmentShader = s.fragmentShader.replace(what, by);
+      };
+      swap('#include <common>', '#include <common>\n' + SHADE + (look.board ? 'uniform sampler2D uFace, uBack;' : ''));
+      let hook = look.hook || '';
+      if (look.board) hook = `
+        vec2 uv = vec2(vW.x, -vW.y) / (2. * uPlate[CARTE].z) + .5;
+        vec3 fr4 = vec3(.32, .30, .16);
+        diffuseColor.rgb = vN.z > .5 ? texture2D(uFace, uv).rgb : vN.z < -.5 ? texture2D(uBack, vec2(1. - uv.x, uv.y)).rgb : fr4;`;
+      swap('#include <color_fragment>', '#include <color_fragment>\n{' + hook + '}');
+      if (look.glow) swap('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{' + look.glow + '}');
+      // dans un puits, la lumiere entre par l'ouverture : on eclaire la paroi comme une face avant
+      if (look.wells) swap('#include <lights_fragment_maps>', ShaderChunk.lights_fragment_maps.replace(
+        'getIBLIrradiance( geometryNormal )', 'getIBLIrradiance( abs(vN.z) < .5 && vCell < 200. ? normalize((viewMatrix * vec4(0., 0., 1., 0.)).xyz) : geometryNormal )'));
+      swap('#include <aomap_fragment>', LIGHT_AND_SHADE);
+    };
+    return m;
+  }
+
+  // -------------------------------------------------------------- horloge
+  const groups = Object.fromEntries(order.map((id) => [id, new Group()]));
+  const looks = {};
+  for (const node of [...gltf.scene.children]) {
+    const { layer, mat } = node.userData;
+    looks[mat] ||= material(LOOKS[mat], true);
+    node.material = looks[mat];
+    groups[layer].add(node);
+  }
+  for (const g of Object.values(groups)) scene.add(g);
+
+  // -------------------------------------------------------------- mur : plan et angle arrondi
+  {
+    const pos = [], nor = [], idx = [], R = 0.006, far = -7, H = 3;
+    const column = (x, z, nx, nz) => {
+      pos.push(x, -H, z, x, H, z);
+      nor.push(nx, 0, nz, nx, 0, nz);
+    };
+    column(far, 0, 0, 1);
+    for (let i = 0; i <= 8; i++) {
+      const a = (i / 8) * (Math.PI / 2);
+      column(WALL_END - R + R * Math.sin(a), R * Math.cos(a) - R, Math.sin(a), Math.cos(a));
+    }
+    column(WALL_END, -0.2, 1, 0);
+    for (let i = 0; i < pos.length / 6 - 1; i++) idx.push(2 * i, 2 * i + 2, 2 * i + 1, 2 * i + 1, 2 * i + 2, 2 * i + 3);
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+    g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
+    g.setIndex(idx);
+    const look = { color: 0xf0eeea, rough: 0.95, dither: true, hook: 'diffuseColor.rgb *= .985 + .012 * noise(vW.xy * 7.) + .012 * noise(vW.xy * 210.);' };
+    const wall = new Mesh(g, material(look, false));
+    scene.add(wall);
+  }
+
+  // -------------------------------------------------------------- piece floue, derriere tout le reste
+  const backdrop = new ShaderMaterial({
+    depthWrite: false, dithering: true, toneMapped: false,
+    uniforms: { map: { value: room }, view: { value: new Vector3() } },   // lacet de la photo au centre, lacet et pente de la camera
+    vertexShader: `varying vec3 dir;
+      void main() {
+        vec4 p = inverse(projectionMatrix) * vec4(position.xy, 1., 1.);
+        dir = inverse(mat3(viewMatrix)) * (p.xyz / p.w);
+        gl_Position = vec4(position.xy, 1., 1.);
+      }`,
+    fragmentShader: `#include <common>
+      #include <dithering_pars_fragment>
+      uniform sampler2D map;
+      uniform vec3 view;
+      varying vec3 dir;
+      void main() {
+        float yaw = degrees(atan(dir.x, -dir.z)), up = dir.y / length(dir.xz);
+        float u = (view.x + (yaw - view.y) * ${ROOM_ZOOM.toFixed(2)} - (${STRIP.yaw0.toFixed(1)})) / ${(STRIP.yaw1 - STRIP.yaw0).toFixed(1)};
+        float v = .5 - (view.z + (up - view.z) * ${ROOM_ZOOM.toFixed(2)}) / ${(2 * STRIP.tan).toFixed(2)};
+        gl_FragColor = vec4(texture2D(map, vec2(u, v)).rgb, 1.);
+        #include <colorspace_fragment>
+        #include <dithering_fragment>
+      }`,
+  });
+  const sky = new Mesh(new PlaneGeometry(2, 2), backdrop);
+  sky.frustumCulled = false;
+  sky.renderOrder = 10;
+  scene.add(sky);
+
+  // -------------------------------------------------------------- halo des lettres et des LED allumees
+  const halo = document.createElement('canvas');
+  halo.width = halo.height = 512;
+  const haloMap = new CanvasTexture(halo);
+  haloMap.colorSpace = SRGBColorSpace;
+  const size = 2 * data.half;
+  for (const [layer, z, k] of [['facade', data.lettersZ + 0.0006, 0.3], ['carte', data.ledZ + 0.001, 0.4]]) {
+    const m = new MeshBasicMaterial({ map: haloMap, blending: AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false });
+    m.color.setScalar(k);
+    const plane = new Mesh(new PlaneGeometry(size, size), m);
+    plane.position.z = z;
+    plane.renderOrder = 20;
+    groups[layer].add(plane);
+  }
+
+  function setLit(cells) {
+    U.uLit.value.forEach((v) => v.set(0, 0, 0, 0));
+    const ctx = halo.getContext('2d'), px = halo.width / size;
+    ctx.clearRect(0, 0, halo.width, halo.width);
+    ctx.globalCompositeOperation = 'lighter';
+    for (const id of cells) {
+      U.uLit.value[id >> 2].setComponent(id & 3, 1);
+      const [x, y] = data.cells[id], r = (id < 110 ? 0.034 : 0.012) * px;
+      const cx = (x + data.half) * px, cy = (data.half - y) * px;
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      for (let i = 0; i <= 8; i++) g.addColorStop(i / 8, `rgba(255,232,200,${(0.5 * Math.exp(-5 * (i / 8) ** 2) * (1 - i / 8)).toFixed(3)})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+    }
+    haloMap.needsUpdate = true;
+  }
+
+  // -------------------------------------------------------------- pose : camera et ecartement des pieces
+  const target = new Vector3(), tmp = new Vector3();
+  let width = 1, height = 1;
+
+  function resize(w, h, dpr) {
+    width = w;
+    height = h;
+    renderer.setPixelRatio(Math.min(dpr, 2, Math.sqrt(6e6 / (w * h))));
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+  }
+
+  // pose = { az, el (degres), at: [x, y, z] vise, view: hauteur visible (m), sx, sy: ou tombe la cible (0 a 1),
+  //          room: lacet de la photo dans l'axe, off: {piece: m}, spread }
+  function render(pose) {
+    order.forEach((id) => { groups[id].position.z = pose.off[id] || 0; });
+    plates.forEach((l, i) => {
+      const o = pose.off[l.id] || 0;
+      U.uPlate.value[i].set(l.back + o, l.front + o, l.half, l.hole || 0);
+      U.uSolid.value[i] = (l.id === 'film' ? 0.6 : 1) * (1 - Math.min(1, Math.max(0, (o - 1.1) / 0.4)));
+    });
+    U.uSpread.value = pose.spread;
+    const d = pose.view / (2 * Math.tan((FOV / 2) * RAD)), az = pose.az * RAD, el = pose.el * RAD;
+    target.set(...pose.at);
+    camera.position.set(-Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(d).add(target);
+    camera.lookAt(target);
+    camera.setViewOffset(width, height, (0.5 - pose.sx) * width, (0.5 - pose.sy) * height, width, height);
+    camera.updateMatrixWorld();
+    backdrop.uniforms.view.value.set(pose.room, pose.az, -Math.tan(el));
+    renderer.render(scene, camera);
+  }
+
+  function project(x, y, z) {
+    tmp.set(x, y, z).project(camera);
+    return [(tmp.x * 0.5 + 0.5) * width, (0.5 - tmp.y * 0.5) * height];
+  }
+
+  await renderer.compileAsync(scene, camera);             // tous les programmes de front, sans figer la page
+  return { resize, render, setLit, project };
+}
