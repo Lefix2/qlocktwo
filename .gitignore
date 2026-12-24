@@ -25,10 +25,8 @@ _autosave-*
 # --- fabrication PCB : on versionne le zip et les CSV, pas les Gerbers en vrac
 pcb/*/fab/gerbers/
 
-# --- firmware (PlatformIO / ESP-IDF)
-.pio/
+# --- firmware
 build/
-sdkconfig.old
 
 # --- systeme
 Thumbs.db

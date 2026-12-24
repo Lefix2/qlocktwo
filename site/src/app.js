@@ -1,6 +1,7 @@
-// Relie la page a la scene 3D : heure, defilement, rotation a la main, reperes de la vue eclatee.
-import { litCells } from './heure.js';
-import { createScene } from './scene.js';
+// Relie la page a la scene 3D : heure, defilement, rotation a la main, reperes de la vue eclatee, temps qu'il fait. Les
+// lettres sont eclairees par le programme de l'horloge lui-meme.
+import { loadMoteur } from './app/moteur.js';
+import { createScene, WHITE } from './scene.js';
 
 const base = new URL('./assets/', import.meta.url).href;
 const view = document.querySelector('.vue');
@@ -8,6 +9,18 @@ const canvas = view.querySelector('canvas');
 const legend = view.querySelector('.reperes');
 const steps = [...document.querySelectorAll('.pas')];
 const small = matchMedia('(max-width: 900px), (max-aspect-ratio: 1/1)');
+const weather = document.querySelector('.temps'), slider = weather.querySelector('input'), caption = weather.querySelector('b');
+
+// les temps du curseur, un par graduation (voir .temps dans style.css)
+const SKIES = [
+  ['Beau temps', { sky: 'clear', strength: 1, wind: 0.2 }],
+  ['Nuages', { sky: 'clouds', strength: 0.8, wind: 0.4 }],
+  ['Brouillard', { sky: 'fog', strength: 0.8, wind: 0.1 }],
+  ['Pluie', { sky: 'rain', strength: 0.7, wind: 0.3 }],
+  ['Orage', { sky: 'storm', strength: 0.9, wind: 0.5 }],
+  ['Neige', { sky: 'snow', strength: 0.65, wind: 0.2 }],
+  ['Nuit claire', { sky: 'clear', strength: 1, wind: 0.2, night: true }],
+];
 
 // ---------------------------------------------------------------- poses
 // az, el : d'ou l'on regarde (degres) ; at : point vise (m) ; view : hauteur visible (m) ; sx, sy : ou tombe
@@ -23,7 +36,7 @@ const POSES = {
   corps: { az: 46, el: 9, at: [0, 0, 0.16], view: 0.82, sx: 0.64, sy: 0.5, room: -100, open: { cadre: 0.3, ecrou: 0.23, cale: 0.17, fond: 0.07 }, gone: [...BLOCK, 'carte'], spread: 1 },
   support: { az: 40, el: 11, at: [0, -0.006, 0.01], view: 0.46, sx: 0.64, sy: 0.5, room: -104, open: {}, gone: Object.keys(OPEN), spread: 1 },
   eclate: { az: 56, el: 10, at: [0, 0, 0.54], view: 1.26, sx: 0.63, sy: 0.55, room: -90, open: OPEN, spread: 1 },
-  fermee: { az: 26, el: 2, at: [0, 0, 0.02], view: 0.74, sx: 0.5, sy: 0.5, room: -92, open: {}, spread: 0 },
+  meteo: { az: 16, el: 2, at: [0, 0, 0.02], view: 0.64, sx: 0.62, sy: 0.5, room: -92, open: {}, spread: 0 },
 };
 // telephone : l'image est plus haute que large, on recentre et on recule
 const POSES_SMALL = {
@@ -34,7 +47,7 @@ const POSES_SMALL = {
   corps: { view: 0.94, sx: 0.52, sy: 0.53 },
   support: { view: 0.58, sx: 0.5, sy: 0.53 },
   eclate: { az: 50, el: 14, at: [0, 0, 0.51], view: 1.48, sx: 0.48, sy: 0.5 },
-  fermee: { view: 0.86, sx: 0.5, sy: 0.53 },
+  meteo: { az: 14, view: 0.63, sx: 0.5, sy: 0.53 },
 };
 
 const clamp = (x) => Math.min(1, Math.max(0, x));
@@ -72,21 +85,38 @@ function poseAt(p) {
 
 // ---------------------------------------------------------------- page
 async function start() {
-  const data = await (await fetch(base + 'horloge.json')).json();
+  const [data, moteur] = await Promise.all([fetch(base + 'horloge.json').then((r) => r.json()), loadMoteur()]);
   const scene = await createScene(canvas, data, base);
   if (canvas.getContext('webgl2').isContextLost()) throw new Error('contexte WebGL perdu');
   const full = steps.findIndex((s) => s.dataset.pose === 'eclate');
   const marks = [...legend.children].map((li) => ({ li, layer: data.layers.find((l) => l.id === li.dataset.piece) }));
-  let width = 0, height = 0, now = '', shown = -1, wanted = 0, speed = 0, asked = false, last = 0;
+  let width = 0, height = 0, minute = 0, shown = -1, wanted = 0, speed = 0, asked = false, last = 0;
+  let playing = false, still = false, away = false, lit = 0, fading = 0, hurry = 0;    // les trois derniers : heures, en ms
   const turn = { az: 0, el: 0 };
 
   const draw = () => { if (!asked) { asked = true; requestAnimationFrame(frame); } };
 
-  function tick() {
-    const d = new Date(), h = d.getHours(), m = d.getMinutes();
-    if (now === `${h}:${m}`) return;
-    now = `${h}:${m}`;
-    scene.setLit(litCells(data.words, h, m));
+  function light(dt) {
+    const d = new Date();
+    moteur.time(d.getHours(), d.getMinutes(), d.getSeconds());
+    scene.setLight(moteur.render(dt));
+  }
+
+  function tick() {                                          // a chaque minute, le temps de passer d'une heure a l'autre
+    const now = Math.floor(Date.now() / 60000);
+    if (now === minute) return;
+    minute = now;
+    fading = performance.now() + 1500;
+    draw();
+  }
+
+  function choose() {
+    const [name, sky] = SKIES[slider.value];
+    caption.textContent = name;
+    slider.setAttribute('aria-valuetext', name);
+    moteur.weather(playing ? sky : {});
+    hurry = performance.now() + 1200;                        // une animation efface l'autre deux fois plus vite que sur l'horloge
+    fading = performance.now() + 1500;
     draw();
   }
 
@@ -96,6 +126,7 @@ async function start() {
       width = r.width;
       height = r.height;
       scene.resize(width, height, devicePixelRatio);
+      still = false;
     }
     // position dans l'histoire : i quand le texte de l'etape i est au milieu de la zone de lecture
     const line = small.matches ? height + (innerHeight - height) * 0.35 : innerHeight / 2;
@@ -108,12 +139,16 @@ async function start() {
       if (line < mids[i + 1]) { p = i + clamp((line - mids[i]) / (mids[i + 1] - mids[i])); break; }
     }
     wanted = p;
-    if (r.bottom <= 0) { shown = wanted; speed = 0; }        // scene hors de l'ecran : rien a montrer
+    away = r.bottom <= 0;
+    if (away) { shown = wanted; speed = 0; }                 // scene hors de l'ecran : rien a montrer
     else draw();
   }
 
   function frame(t) {
     asked = false;
+    if (still && !grip && shown === wanted && t - lit < 30) { draw(); return; }    // seules les lettres changent : 30 images par seconde
+    light(Math.min(0.1, (t - lit) / 1000) * (t < hurry ? 2 : 1));
+    lit = t;
     const dt = last ? Math.min(0.25, (t - last) / 1000) : 0.016;   // le mouvement dure autant sur une machine lente
     if (shown < 0) shown = wanted;
     // la scene suit le defilement comme un ressort amorti, a une etape par seconde au plus (davantage si elle est loin
@@ -136,8 +171,14 @@ async function start() {
     pose.el = Math.max(-14, Math.min(42, pose.el + turn.el));
     scene.render(pose);
     legend.classList.toggle('visibles', Math.abs(shown - full) < 0.14 && place(pose));
-    last = shown === wanted ? 0 : t;
-    if (last) draw();
+    if (playing !== (shown > steps.length - 1.1)) {          // l'horloge vient de se refermer, ou se rouvre
+      playing = !playing;
+      weather.classList.toggle('visible', playing);
+      choose();
+    }
+    still = shown === wanted;
+    last = still ? 0 : t;
+    if (!still || (playing && !away) || t < fading) draw();
   }
 
   // un trait part de l'angle haut de chaque piece ; les hauteurs font des escaliers, pour que rien ne se croise.
@@ -169,6 +210,10 @@ async function start() {
 
   canvas.addEventListener('webglcontextlost', () => view.classList.replace('prete', 'fixe'));
 
+  slider.addEventListener('input', choose);
+  moteur.apply(`color=${WHITE}\nlevel=100\nnight=same`);     // animations a leur force maximale, la nuit aussi
+  for (let k = 0; k < 20; k++) light(0.1);                   // l'heure est deja allumee
+  choose();
   tick();
   measure();
   setInterval(tick, 1000);

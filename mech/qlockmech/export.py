@@ -1,8 +1,8 @@
 """Exports de fabrication : DXF (laser), STEP (assemblage), STL (impression 3D).
 
 Un DXF par plaque de MDF : deux en 5 mm (couronne, panneau du bloc et une equerre de L3 ;
-la couronne et le panneau partagent un seul trait), deux en 3 mm (L4, fond). Un autre pour
-la facade, lettres comprises.
+la couronne et le panneau partagent un seul trait), deux en 3 mm (L4, fond). Un autre par
+langue pour la facade, lettres comprises.
 
 Les DXF sont en mm, y vers le haut, origine en bas a gauche du corps. Ils sont
 dessines VUS DE FACE, sauf les deux plaques de 3 mm, L4 et le fond, dessinees VUES DE
@@ -119,7 +119,7 @@ def laser_files(D: Design, outdir: Path, kerf: float = 0.0) -> list[Path]:
         (f"essai_vis_ecrou_{t4:g}mm", test_cut, test_marks, "front"),
     ]
     out = [write_dxf(D, cut, outdir / f"{name}.dxf", kerf, engrave, view) for name, cut, engrave, view in jobs]
-    out.append(write_dxf(D, profiles.facade(D), outdir / "facade.dxf"))     # rien ne s'emboite dans ses ajours : jamais compensee
+    out += [write_dxf(D, profiles.facade(D, code), outdir / f"facade_{code}.dxf") for code in D.languages]   # rien ne s'y emboite : jamais compensees
     for old in outdir.glob("*.dxf"):
         if old not in out:
             old.unlink()

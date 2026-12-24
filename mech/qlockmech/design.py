@@ -21,6 +21,7 @@ carte) : le bloc arrive donc en retrait du cadre, voir ``block_recess``.
 from __future__ import annotations
 
 import math
+import re
 import tomllib
 from dataclasses import dataclass
 from functools import cached_property
@@ -29,6 +30,7 @@ from types import SimpleNamespace
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DESIGN_FILE = REPO_ROOT / "common" / "design.toml"
+LANGUAGES = REPO_ROOT / "common" / "langues"
 
 Point = tuple[float, float]
 Box = tuple[float, float, float, float]      # x0, y0, x1, y1
@@ -286,8 +288,13 @@ class Design:
         g = self.p.grid
         return [self.cell(c, r) for r in range(g.rows) for c in range(g.cols)]
 
-    def letter(self, col: int, row: int) -> str:
-        return self.p.grid.letters[row][col]
+    @cached_property
+    def languages(self) -> dict[str, dict]:
+        """Langues de common/langues, celle de la facade montree d'abord : code -> contenu du fichier, ou chaque
+        rangee de ``letters`` est une liste de cases. L'apostrophe partage celle de la lettre qu'elle suit (O'CLOCK)."""
+        files = sorted(LANGUAGES.glob("*.toml"), key=lambda p: (p.stem != self.p.facade.language, p.stem))
+        out = {p.stem: tomllib.loads(p.read_text(encoding="utf-8")) for p in files}
+        return {code: {**q, "letters": [re.findall(r".['’]?", row) for row in q["letters"]]} for code, q in out.items()}
 
     # ---------------------------------------------------------------- minutes
     def minute_pos(self, corner: str) -> Point:
@@ -305,7 +312,7 @@ class Design:
         """Ordre electrique des LED : matrice en serpentin puis minutes.
 
         Chaque entree : index, ref ("D1"...), kind ("letter"/"minute"),
-        x, y, et col/row/char ou corner.
+        x, y, et col/row ou corner.
         """
         g = self.p.grid
         ltr0 = self.p.leds.matrix_first_row_dir == "LTR"
@@ -315,9 +322,7 @@ class Design:
             cols = range(g.cols) if ltr else range(g.cols - 1, -1, -1)
             for c in cols:
                 x, y = self.cell(c, r)
-                chain.append(
-                    dict(kind="letter", col=c, row=r, char=self.letter(c, r), x=x, y=y, ltr=ltr)
-                )
+                chain.append(dict(kind="letter", col=c, row=r, x=x, y=y, ltr=ltr))
         for corner in self.p.leds.minutes_chain:
             x, y = self.minute_pos(corner)
             chain.append(dict(kind="minute", corner=corner, x=x, y=y))

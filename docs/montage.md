@@ -1,6 +1,6 @@
 # Fabriquer et monter l'horloge
 
-Pour la révision 2.13. Les cotes sont dans les [plans](plans_cotes.pdf) ; pour la découpe, les DXF font foi.
+Pour la révision 2.15. Les cotes sont dans les [plans](plans_cotes.pdf) ; pour la découpe, les DXF font foi.
 
 ## Faire fabriquer
 
@@ -13,10 +13,10 @@ Contrôler dans l'aperçu l'orientation de chaque pièce (broche 1), les 4 LED d
 c'est lui qui fait leur jeu. Les plaques 3 et 4 sont dessinées vues de l'arrière ; le calque `GRAVURE` porte les repères
 du dos.
 
-**Façade** ([fichier](../mech/exports/laser/facade.dxf)). PMMA noir de 3 mm, 450 × 450 mm, lettres découpées au laser. En
-métal, choisir de l'aluminium de 2 mm au plus : une plaque plus lourde risque de glisser sur ses aimants. Le métal réduit
-aussi la portée du Wi-Fi. Plus la plaque est mince, mieux l'heure se lit de côté. Les ponts des lettres sont fragiles :
-la porter par les bords.
+**Façade** ([fichiers](../mech/exports/laser)). Un fichier par langue : `facade_fr.dxf`, `facade_de.dxf` ou
+`facade_en.dxf`. PMMA noir de 3 mm, 450 × 450 mm, lettres découpées au laser. En métal, choisir de l'aluminium de 2 mm au
+plus : une plaque plus lourde risque de glisser sur ses aimants. Le métal réduit aussi la portée du Wi-Fi. Plus la plaque
+est mince, mieux l'heure se lit de côté. Les ponts des lettres sont fragiles : la porter par les bords.
 
 **Impression 3D** ([fichiers](../mech/exports/stl)). Le support mural et quatre cabochons noirs, collerette contre le
 plateau. Rien n'a besoin d'être soutenu pendant l'impression.
@@ -40,6 +40,18 @@ Avant de couper, mesurer au pied à coulisse :
 | 1 | câble USB-C à fiche coudée, le fil partant perpendiculairement au grand côté de la prise |
 | 4 | vis de 3 mm et chevilles, pour le support mural |
 |  | colle à bois, époxy, frein-filet, apprêt et laque blanche |
+
+## Programmer et essayer la carte
+
+À faire dès la réception, avant de coller quoi que ce soit.
+
+1. Mettre la pile, puis relier la carte à un ordinateur par sa prise USB-C.
+2. Ouvrir un terminal là où est le programme ([fichiers](../firmware/exports)) et, avec [uv](https://docs.astral.sh/uv/),
+   lancer `uvx esptool --chip esp32s3 write-flash "@flash_args"`. Si aucun port n'apparaît, tenir BOOT, appuyer sur RESET,
+   puis relâcher BOOT. Une mise à jour se fait de la même façon et garde les réglages.
+3. Les quatre LED d'angle clignotent. Relier l'application, comme au
+   [premier démarrage](utilisation.md#premier-démarrage) : dans l'onglet « Horloge », « Essayer les LED » les passe toutes au
+   rouge, au vert, au bleu puis au blanc, et la chaîne de LED comme l'horloge interne doivent être en état.
 
 ## Monter
 

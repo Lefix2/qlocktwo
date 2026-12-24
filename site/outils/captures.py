@@ -18,18 +18,20 @@ SITE = pathlib.Path(__file__).resolve().parents[1]
 WIDTH, HEIGHT = 1600, 840
 POSE = {"az": 33, "el": 3, "at": [0, 0, 0.03], "view": 0.62, "sx": 0.47, "sy": 0.5, "room": -97, "off": {}, "spread": 0}
 SHOOT = """async ([w, h, pose]) => {
-  const { createScene } = await import('./scene.js'), { litCells } = await import('./heure.js');
+  const { createScene, WHITE } = await import('./scene.js'), { loadMoteur } = await import('./app/moteur.js'), moteur = await loadMoteur();
   const data = await (await fetch('./assets/horloge.json')).json(), canvas = document.createElement('canvas');
   const scene = await createScene(canvas, data, new URL('./assets/', location.href).href);
   scene.resize(w, h, 1);
-  scene.setLit(litCells(data.words, 10, 12));
+  moteur.apply('color=' + WHITE);
+  moteur.time(10, 12, 0);
+  for (let k = 0; k < 20; k++) scene.setLight(moteur.render(0.1));
   scene.render(pose);
   return canvas.toDataURL('image/jpeg', 0.88);
 }"""
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
-    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".webp": "image/webp"}
+    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".webp": "image/webp", ".wasm": "application/wasm"}
 
     def log_message(self, *args):
         pass

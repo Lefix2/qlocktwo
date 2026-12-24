@@ -6,8 +6,8 @@ Chaque controle renvoie (ok, libelle, detail). Lance par ``python -m qlockmech c
 from __future__ import annotations
 
 import math
-import re
 from dataclasses import dataclass
+from itertools import combinations
 
 import numpy as np
 from build123d import Circle, Kind, Pos, Rectangle, SlotOverall, offset
@@ -110,18 +110,17 @@ def _interference(a, b) -> float:
 
 
 # ------------------------------------------------------------------- facade
-def letter_web(D: Design) -> tuple[float, str]:
-    """(largeur, lettre) du pont le plus etroit laisse dans la facade entre deux bords d'une meme lettre."""
-    cells: dict[int, list] = {}
-    for face in (f for shape in profiles.facade_openings(D)[0] for f in shape.faces()):
-        c = face.bounding_box().center()
-        cells.setdefault(min(range(len(D.cells)), key=lambda k: _dist(D.cells[k], (c.X, c.Y))), []).append(face)
-    best, seen = (math.inf, ""), set()
-    for k, faces in sorted(cells.items()):
-        letter = D.letter(k % D.p.grid.cols, k // D.p.grid.cols)
-        if letter in seen:
-            continue
-        seen.add(letter)
+def letter_web(D: Design, languages=()) -> tuple[float, str]:
+    """(largeur, lettre) du pont le plus etroit laisse entre deux bords d'une meme lettre, dans les facades de ces langues
+    (toutes par defaut). Zero si un morceau de la plaque tombait avec la decoupe."""
+    distinct = {}
+    for code in languages or D.languages:
+        texts = (text for row in D.languages[code]["letters"] for text in row)
+        distinct |= {text: faces for text, faces in zip(texts, profiles.facade_letters(D, code)) if text not in distinct}
+    best = (math.inf, "")
+    for letter, faces in distinct.items():
+        if any(f.inner_wires() for f in faces) or any(a.distance_to(b) < 1e-6 for a, b in combinations(faces, 2)):
+            return 0.0, letter                                      # un contour en entoure ou en coupe un autre
         at, out, wire, along = [], [], [], []
         for w, face in enumerate(faces):                            # bord echantillonne tous les 0,2 mm, normale vers la plaque
             edge = face.outer_wire()
@@ -332,11 +331,9 @@ def run(D: Design, parts: dict[str, Part] | None = None) -> list[Result]:
     # ------------------------------------------------------------------ grille
     wall_x, wall_y = D.pitch_x - g.well_d, D.pitch_y - g.well_d
     add(wall_x >= 3.0 and wall_y >= 3.0, "cloisons entre puits", f"{wall_x:.2f} mm (horiz.), {wall_y:.2f} mm (vert.)")
-    add(len(g.letters) == g.rows and all(len(r) == g.cols for r in g.letters), "grille de lettres",
-        f"{g.rows} rangees x {g.cols} colonnes")
-    svg = (REPO_ROOT / D.p.facade.svg).read_text(encoding="utf-8")
-    svg_letters = "".join(re.findall(r'aria-label="([^"]*)"', svg))
-    add(svg_letters == "".join(g.letters), "facade SVG = grille du design", f"{len(svg_letters)} lettres dans le SVG")
+    grids = {code: q["letters"] for code, q in D.languages.items()}
+    add(all(len(rows) == g.rows and all(len(r) == g.cols for r in rows) for rows in grids.values()), "grilles de lettres",
+        f"{g.rows} rangees x {g.cols} colonnes : {', '.join(grids)}")
     add(len(D.led_chain) == g.rows * g.cols + 4, "chaine de LED",
         f"{len(D.led_chain)} LED sur la carte unique ({g.rows * g.cols} lettres + 4 minutes)")
     led_diag = D.LED_SIZE * math.sqrt(2)
@@ -437,15 +434,19 @@ def run(D: Design, parts: dict[str, Part] | None = None) -> list[Result]:
     add(backed and 0.3 <= m.hole_d - m.d <= 1.0 and 0.3 <= D.magnet_glue_t <= 0.8, "aimants : derriere le film",
         f"d{m.d:g} x {m.t:g} dans un trou d{m.hole_d:g} du seul panneau L1, au ras de sa face avant ; L2 est plein derriere, "
         f"{D.magnet_glue_t:.1f} mm d'epoxy entre les deux")
-    letters, dots = profiles.facade_openings(D)
-    marks = [(bb.min.X, bb.min.Y, bb.max.X, bb.max.Y) for bb in (face.bounding_box() for face in letters + dots)]
-    steel_gap = min(_box_gap(box, p, m.steel_d / 2) for p in m.positions for box in marks)
+    span = lambda shapes: [(bb.min.X, bb.min.Y, bb.max.X, bb.max.Y) for bb in (q.bounding_box() for q in shapes)]
+    marks = [(k, text, box) for code, rows in grids.items() for k, (text, faces) in enumerate(zip(sum(rows, []), profiles.facade_letters(D, code)))
+             for box in span(faces)]
+    steel_gap = min(_box_gap(box, p, m.steel_d / 2) for p in m.positions for box in [*span(profiles.facade_dots(D)), *(q[2] for q in marks)])
     add(steel_gap >= 1.0 and m.steel_d >= m.d + 8.0 and 0.0 <= D.d_facade_back <= 0.25, "facade : pastilles en face des aimants",
-        f"{n_mag} pastilles d'acier d{m.steel_d:g} x {m.steel_t:g} collees au dos, a {steel_gap:.1f} mm des lettres et des points ; "
+        f"{n_mag} pastilles d'acier d{m.steel_d:g} x {m.steel_t:g} collees au dos, a {steel_gap:.1f} mm des lettres et des points de toutes les facades ; "
         f"posees sur le film, elles laissent la facade a {D.d_facade_back:.2f} mm du cadre")
     fac = D.p.facade
     web, letter = letter_web(D)
-    add(web >= 1.0, "facade : ponts des lettres", f"{web:.1f} mm au plus etroit ({letter}), pour tenir le coeur des lettres decoupees")
+    add(web >= 1.0, "facades : ponts des lettres", f"{web:.1f} mm au plus etroit ({letter}), pour tenir le coeur des lettres decoupees")
+    reach, letter = max((math.hypot(*(max(abs(box[j] - D.cells[k][j]), abs(box[j + 2] - D.cells[k][j])) for j in (0, 1))), text) for k, text, box in marks)
+    add(reach <= g.well_d / 2 - 0.2, "facades : lettres devant leur puits",
+        f"la plus etendue ({letter}) va a {reach:.1f} mm du centre, pour un puits de rayon {g.well_d / 2:g}")
     plate_area, steel_g = _area(profiles.facade(D)), n_mag * math.pi * m.steel_d ** 2 / 4 * m.steel_t * RHO_STEEL
     weight_n = {"PMMA": plate_area * fac.t * RHO_PMMA, "aluminium": plate_area * fac.alu_t * RHO_ALU}
     weight_n = {kind: 9.81e-6 * (g + steel_g) for kind, g in weight_n.items()}

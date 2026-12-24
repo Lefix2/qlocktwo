@@ -1,0 +1,33 @@
+# Anglais : grille de l'originale (gabarit et manuel du fabricant). L'apostrophe partage la case du O.
+name = "English"
+nom = "anglais"
+letters = [
+  "ITLISASAMPM",
+  "ACQUARTERDC",
+  "TWENTYFIVEX",
+  "HALFSTENFTO",
+  "PASTERUNINE",
+  "ONESIXTHREE",
+  "FOURFIVETWO",
+  "EIGHTELEVEN",
+  "SEVENTWELVE",
+  "TENSEO'CLOCK",
+]
+intro = "IT IS"
+phrases = [
+  "{h} O'CLOCK",
+  "FIVE PAST {h}",
+  "TEN PAST {h}",
+  "A QUARTER PAST {h}",
+  "TWENTY PAST {h}",
+  "TWENTYFIVE PAST {h}",
+  "HALF PAST {h}",
+  "TWENTYFIVE TO {h+1}",
+  "TWENTY TO {h+1}",
+  "A QUARTER TO {h+1}",
+  "TEN TO {h+1}",
+  "FIVE TO {h+1}",
+]
+hours = [
+  "TWELVE", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN", "ELEVEN", "TWELVE",
+]

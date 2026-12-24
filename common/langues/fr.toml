@@ -1,0 +1,42 @@
+# Francais : grille de l'originale.
+#
+# Une langue = un fichier comme celui-ci : firmware/tools/gen_tables.py retrouve les mots dans la grille et verifie
+# les 288 phrases, mech/ en fait la facade avec les lettres de mech/assets/lettres.svg.
+name = "Français"
+nom = "français"               # son nom sur le site
+letters = [
+  "ILNESTODEUX",
+  "QUATRETROIS",
+  "NEUFUNESEPT",
+  "HUITSIXCINQ",
+  "MIDIXMINUIT",
+  "ONZERHEURES",
+  "MOINSOLEDIX",
+  "ETRQUARTPMD",
+  "VINGT-CINQU",
+  "ETSDEMIEPAM",
+]
+intro = "IL EST"             # peut n'etre affiche qu'aux heures et aux demies, comme sur l'originale
+# Une phrase par tranche de cinq minutes : {h} est l'heure en cours, {h+1} la suivante. Un mot present
+# plusieurs fois dans la grille est pris au plus pres du mot qui le suit.
+phrases = [
+  "{h}",
+  "{h} CINQ",
+  "{h} DIX",
+  "{h} ET QUART",
+  "{h} VINGT",
+  "{h} VINGT-CINQ",
+  "{h} ET DEMIE",
+  "{h+1} MOINS VINGT-CINQ",
+  "{h+1} MOINS VINGT",
+  "{h+1} MOINS LE QUART",
+  "{h+1} MOINS DIX",
+  "{h+1} MOINS CINQ",
+]
+# De 0 a 12 heures ; l'apres-midi reprend de 1 a 11.
+hours = [
+  "MINUIT", "UNE HEURE", "DEUX HEURES", "TROIS HEURES", "QUATRE HEURES", "CINQ HEURES", "SIX HEURES",
+  "SEPT HEURES", "HUIT HEURES", "NEUF HEURES", "DIX HEURES", "ONZE HEURES", "MIDI",
+]
+# Accords : [ce que donnent les regles, ce qu'il faut ecrire].
+exceptions = [["MIDI ET DEMIE", "MIDI ET DEMI"], ["MINUIT ET DEMIE", "MINUIT ET DEMI"]]

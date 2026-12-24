@@ -1,7 +1,8 @@
 """Site de presentation : assemble site/dist/ a partir de site/src/ et du modele.
 
-Rien n'est recopie a la main : le modele 3D, les cotes citees dans le texte, les plaques dessinees et
-la position des lettres viennent de common/design.toml et du modele, au moment de la construction.
+Rien n'est recopie a la main : le modele 3D, les cotes citees dans le texte et les plaques dessinees viennent de
+common/design.toml et du modele, au moment de la construction. L'application (app/) est publiee avec la page, qui
+emprunte a son moteur les lettres a allumer.
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from .design import REPO_ROOT, Design
 SRC = REPO_ROOT / "site" / "src"
 LASER = REPO_ROOT / "mech" / "exports" / "laser"
 FAB = REPO_ROOT / "pcb" / "main" / "fab"
-LEDMAP = REPO_ROOT / "firmware" / "generated" / "ledmap.json"
+APP = REPO_ROOT / "app"
 PDFS = {"plans_cotes.pdf": REPO_ROOT / "docs" / "plans_cotes.pdf", "schema.pdf": REPO_ROOT / "docs" / "schema" / "qlocktwo_main.pdf"}
 SITE_URL = "https://lefix2.github.io/qlocktwo/"
 REPO_URL = "https://github.com/Lefix2/qlocktwo"
@@ -48,12 +49,10 @@ def scene_data(D: Design) -> dict:
     layers = [{"id": i, "back": z(b), "front": z(f), "half": h / 1000, "hole": v / 1000} if h else {"id": i} for i, b, f, h, v in slabs]
     # le support mural n'est pas centre sur l'horloge ; ses allegements commencent a `recess` de l'axe, son passage de cable en fait 2 x `notch`
     layers[-1] |= {"y": y(wb.y + wb.size / 2), "recess": x(wb.recess_x[1][0]), "notch": round(wb.conduit_w / 2000, 5)}
-    words = json.loads(LEDMAP.read_text(encoding="utf-8"))["words"]
     return {
         "cells": [[x(px), y(py)] for px, py in D.cells + [D.minute_positions[k] for k in D.p.minutes.order]],
         "half": c / 1000, "layers": layers,
         "frontZ": z(D.d_facade_back + D.p.facade.t), "ledZ": z(D.d_pcb_front + D.p.leds.height),
-        "words": {k: [w["row"] * D.p.grid.cols + w["col"], w["len"]] for k, w in words.items()},
     }
 
 
@@ -78,7 +77,10 @@ def values(D: Design, built) -> dict[str, str]:
     depth = D.d_facade_back + fac.t - D.d_panel_out
     with open(FAB / "cpl_jlc.csv", newline="", encoding="utf-8") as fh:
         placed = sum(1 for _ in csv.DictReader(fh))
+    names = {code: q["nom"] for code, q in D.languages.items()}
     out = {
+        "langues": f"{', '.join([*names.values()][:-1])} ou {[*names.values()][-1]}",
+        "facades": ", ".join(f'<a href="{REPO_URL}/blob/main/mech/exports/laser/facade_{code}.dxf">{name}</a>' for code, name in names.items()),
         "site": SITE_URL, "depot": REPO_URL, "revision": D.p.meta.revision, "etat": D.p.meta.status,
         "taille_cm": fr(D.size / 10), "cote": fr(D.size), "epaisseur": fr(depth, 0), "epaisseur_mur": fr(depth + D.p.wall_bracket.t, 0),
         "masse": fr(pm.mass_report(built)[1] / 1000, 1), "cadre": fr(D.p.body.frame_w),
@@ -105,6 +107,7 @@ def build(D: Design, built, out: Path) -> dict:
     if out.exists():
         shutil.rmtree(out)
     shutil.copytree(SRC, out, ignore=shutil.ignore_patterns("index.html"))
+    shutil.copytree(APP, out / "app")
     info = web.write_glb(D, built, out / "assets" / "horloge.glb")
     (out / "assets" / "horloge.json").write_text(json.dumps(scene_data(D), separators=(",", ":")), encoding="utf-8")
     page = fill((SRC / "index.html").read_text(encoding="utf-8"), values(D, built))

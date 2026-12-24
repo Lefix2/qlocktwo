@@ -1,0 +1,34 @@
+# Allemand : grille et tournures de la version DE de l'originale (manuel du fabricant).
+name = "Deutsch"
+nom = "allemand"
+letters = [
+  "ESKISTAFÜNF",
+  "ZEHNZWANZIG",
+  "DREIVIERTEL",
+  "VORFUNKNACH",
+  "HALBAELFÜNF",
+  "EINSXAMZWEI",
+  "DREIPMJVIER",
+  "SECHSNLACHT",
+  "SIEBENZWÖLF",
+  "ZEHNEUNKUHR",
+]
+intro = "ES IST"
+phrases = [
+  "{h} UHR",
+  "FÜNF NACH {h}",
+  "ZEHN NACH {h}",
+  "VIERTEL NACH {h}",
+  "ZWANZIG NACH {h}",
+  "FÜNF VOR HALB {h+1}",
+  "HALB {h+1}",
+  "FÜNF NACH HALB {h+1}",
+  "ZWANZIG VOR {h+1}",
+  "VIERTEL VOR {h+1}",
+  "ZEHN VOR {h+1}",
+  "FÜNF VOR {h+1}",
+]
+hours = [
+  "ZWÖLF", "EINS", "ZWEI", "DREI", "VIER", "FÜNF", "SECHS", "SIEBEN", "ACHT", "NEUN", "ZEHN", "ELF", "ZWÖLF",
+]
+exceptions = [["EINS UHR", "EIN UHR"]]

@@ -1,0 +1,3 @@
+config QLOCK_EMULATED
+    bool "Programme pour l'emulateur QEMU : ni Wi-Fi, ni LED, ni composants reels"
+    default n

@@ -15,14 +15,18 @@ import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 META = tomllib.loads((ROOT / "common" / "design.toml").read_text(encoding="utf-8"))["meta"]
-DOSSIERS = {"pcb/main/fab": "pcb", "mech/exports/laser": "laser", "mech/exports/stl": "impression_3d"}
+DOSSIERS = {"pcb/main/fab": "pcb", "mech/exports/laser": "laser", "mech/exports/stl": "impression_3d", "firmware/exports": "programme"}
+DEPOT = "https://github.com/Lefix2/qlocktwo/blob/main"
 
 
 def notice() -> str:
-    """docs/montage.md en texte simple, les liens vers le depot devenant les dossiers d'ici."""
+    """docs/montage.md en texte simple, les liens vers le depot devenant les dossiers d'ici ou l'adresse en ligne."""
     def cible(m: re.Match) -> str:
-        path = m[2] if "://" in m[2] else (ROOT / "docs" / m[2]).resolve().relative_to(ROOT).as_posix()
-        return next((f"dossier {dst}" for src, dst in DOSSIERS.items() if path.startswith(src)), f"{m[1]} ({m[2]})")
+        if "://" in m[2]:
+            return f"{m[1]} ({m[2]})"
+        path = (ROOT / "docs" / m[2]).resolve().relative_to(ROOT).as_posix()
+        dossier = next((f"dossier {dst}" for src, dst in DOSSIERS.items() if path.startswith(src)), None)
+        return dossier or f"{m[1]} ({m[2] if m[2] == 'plans_cotes.pdf' else f'{DEPOT}/{path}'})"
 
     text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", cible, (ROOT / "docs" / "montage.md").read_text(encoding="utf-8"))
     return re.sub(r"\*\*|`", "", text)

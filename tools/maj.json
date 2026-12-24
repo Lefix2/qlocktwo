@@ -1,12 +1,19 @@
 {
- "apercu du site": "0aa7a1cba289f9c1",
+ "apercu du site": "1b793bef9e1fca29",
  "carte du site": "dfc441bb7c5a2623",
- "controles de la carte": "01b7c4e411633a1e",
- "controles de la mecanique": "42da00d8174acf57",
- "decoupes et impression 3D": "b556cddba20de507",
+ "controles de la carte": "3016cafcd11f1884",
+ "controles de la mecanique": "6c4be9e29cf07795",
+ "decoupes et impression 3D": "f0aa7fc9f1b26494",
+ "essai de l'application": "298314d59c574858",
+ "essai sur l'ESP32 emule": "7dfa31ef24d3dd92",
+ "essais du programme": "f482b6389e307150",
  "fichiers JLCPCB": "9ce343775e6d81ed",
+ "fuseaux horaires": "fa141d9b5700ce93",
+ "icones de l'application": "142d83102c593c0a",
+ "moteur des pages web": "e33663f553f5f6b3",
  "photo de la carte": "2093d867a9ffd40d",
- "rendus et plans": "c8351a37192b4ee3",
- "schema et vues de la carte": "18f79f968152713b",
- "table des LED": "ca97cad29019bd67"
+ "phrases et table des LED": "421b11918bc4a885",
+ "programme de l'ESP32": "06b8a5e5027b895b",
+ "rendus et plans": "1953867d98286ac0",
+ "schema et vues de la carte": "18f79f968152713b"
 }

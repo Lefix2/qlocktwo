@@ -1,0 +1,87 @@
+@font-face { font-family: "D-DIN"; src: url(../fonts/D-DIN.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "D-DIN"; src: url(../fonts/D-DIN-Bold.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+
+:root {
+  --encre: #161616;
+  --gris: #5f5d5a;
+  --trait: #d9d7d3;
+  --mur: #c3bdb3;
+  --marge: max(1.25rem, env(safe-area-inset-left));
+  --scene: 44svh;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-padding: calc(var(--scene) + 5rem) 0 1rem; }
+body { margin: 0; color: var(--encre); background: #fff; font: 400 1.0625rem/1.5 "D-DIN", "DIN Alternate", Bahnschrift, Arial, sans-serif; accent-color: var(--encre); }
+p, ul, dl, dd { margin: 0; }
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+/* ---- l'horloge reste en vue, les reglages defilent dessous */
+.scene { position: sticky; z-index: 2; top: 0; height: var(--scene); padding: max(0.8rem, env(safe-area-inset-top)) var(--marge) 1.4rem; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 0.8rem; overflow: hidden; background: var(--mur); }
+.scene p { display: flex; justify-content: space-between; gap: 1rem; }
+.scene strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scene span { flex: none; }
+.scene canvas { height: 100%; aspect-ratio: 1; justify-self: center; background: #0b0b0b; box-shadow: 0 1.4rem 1.8rem -1.1rem rgb(0 0 0 / 0.45); }
+
+nav { position: sticky; z-index: 1; top: var(--scene); display: grid; grid-template-columns: repeat(4, 1fr); padding: 0 calc(var(--marge) - 0.4rem); background: #fff; border-bottom: 1px solid var(--trait); }
+nav button { min-height: 3.1rem; padding: 0 0.2rem; border: 0; border-bottom: 2px solid transparent; color: var(--gris); }
+nav [aria-current] { color: var(--encre); border-color: var(--encre); font-weight: 700; }
+
+main { max-width: 36rem; padding: 1.5rem var(--marge) 5rem; }
+#liaison { display: grid; gap: 1rem; justify-items: start; padding-bottom: 1.6rem; }
+.volet { display: grid; gap: 1.9rem; }
+.volet > div { display: grid; justify-items: start; gap: 0.8rem; }
+
+/* ---- formulaire */
+fieldset { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; gap: 0.35rem; }
+legend { float: left; width: 100%; padding: 0 0 0.35rem; font-weight: 700; }
+fieldset > label:not(.champ, .curseur) { display: flex; align-items: center; gap: 0.7rem; min-height: 2.6rem; }
+fieldset > div { display: grid; gap: 0.35rem; }
+#langues label { display: flex; align-items: center; gap: 0.7rem; min-height: 2.6rem; }
+input, select, button { font: inherit; color: inherit; }
+input[type="radio"] { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; }
+input:is([type="text"], [type="search"], [type="password"], [type="time"]), select { width: 100%; min-height: 2.9rem; padding: 0 0.8rem; background: #fff; border: 1px solid #8f8c87; border-radius: 0; }
+input[type="time"] { width: auto; }
+::-webkit-search-cancel-button { filter: grayscale(1) brightness(0.4); }
+.champ { display: grid; gap: 0.35rem; }
+.curseur { display: grid; grid-template-columns: 7rem minmax(0, 1fr) 3.2rem; align-items: center; gap: 0.8rem; min-height: 2.9rem; }
+.curseur output { text-align: right; color: var(--gris); font-variant-numeric: tabular-nums; }
+input[type="range"] { width: 100%; height: 2.4rem; margin: 0; }
+button { min-height: 2.9rem; padding: 0.4rem 1.1rem; background: none; border: 1px solid var(--encre); cursor: pointer; }
+button:hover { background: #f3f2f0; }
+nav button:hover { background: none; color: var(--encre); }
+.plein, .plein:hover { background: var(--encre); color: #fff; }
+.boutons { display: flex; flex-wrap: wrap; gap: 0.6rem; padding-top: 0.4rem; }
+.aide { color: var(--gris); font-size: 1rem; }
+.plage { display: flex; flex-wrap: wrap; gap: 0.6rem 1.2rem; padding-bottom: 0.3rem; }
+.plage input { margin-left: 0.4rem; }
+
+.teintes { grid-template-columns: 1fr 1fr; }
+.teintes legend { grid-column: 1 / -1; }
+.teintes i { width: 1.6rem; height: 1.6rem; border: 1px solid var(--trait); border-radius: 50%; }
+.teintes .ambre { background: #ffdcae; }
+.teintes .blanc { background: #fff3e2; }
+.teintes .froid { background: #eef4ff; }
+.teintes input[type="color"] { width: 3.1rem; height: 1.8rem; padding: 0; border: 1px solid #8f8c87; background: none; }
+
+.liste { list-style: none; padding: 0; }
+.liste button { display: flex; justify-content: space-between; gap: 1rem; width: 100%; padding: 0.4rem 0; text-align: left; border: 0; border-top: 1px solid var(--trait); }
+.liste li:last-child button { border-bottom: 1px solid var(--trait); }
+.liste span { color: var(--gris); text-align: right; }
+
+dl div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.45rem 0; border-top: 1px solid var(--trait); }
+dl div:last-child { border-bottom: 1px solid var(--trait); }
+dd { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ---- ordinateur, telephone couche : l'horloge a gauche */
+@media (min-width: 900px), (max-height: 540px) and (orientation: landscape) {
+  body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  :root { --scene: 0px; }
+  .scene { height: 100svh; padding: 1.4rem 3rem 3rem; }
+  .scene canvas { width: min(100%, 100svh - 8rem); height: auto; align-self: center; }
+  main, nav { padding-inline: clamp(1.25rem, 4vw, 4rem); }
+  nav { max-width: none; grid-template-columns: repeat(4, max-content); gap: 1.8rem; }
+  nav button { padding: 0; }
+}
+@media (max-height: 540px) and (orientation: landscape) { .scene { padding: 0.8rem 1.25rem 1.4rem; } .scene canvas { width: min(100%, 100svh - 5rem); } }

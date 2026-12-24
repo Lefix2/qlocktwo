@@ -16,6 +16,7 @@ Pieces decoupees :
 from __future__ import annotations
 
 import math
+import unicodedata
 from functools import lru_cache
 
 from build123d import (
@@ -341,28 +342,51 @@ def pcb_main(D: Design) -> Sketch:
 
 
 # ---------------------------------------------------------------- facade
+SHEET_CELL, SHEET_BASE = 30.0, 23.0         # planche des lettres : cote d'une case, ligne de base sous le haut de la case
+SIGNS = {"'": "apostrophe", "’": "apostrophe", "-": "tiret", "\u0308": "trema"}     # nom des signes dans la planche
+
+
 @lru_cache(maxsize=2)
-def _letter_wires(svg_path: str, size: float) -> list:
-    """Contours des lettres du SVG de facade, sans les segments de moins d'un micron qu'il contient."""
-    boxes = [(w, w.bounding_box().size) for w in import_svg(svg_path, flip_y=False, align=None)]
-    frame = lambda s: s.X > size * 0.9                              # contour de la plaque
-    dot = lambda s: abs(s.X - s.Y) < 0.05 and s.X < 5               # points des minutes, traces d'apres design.toml
-    return [w.fix_degenerate_edges(1e-3) for w, s in boxes if not frame(s) and not dot(s)]
+def _signs(svg_path: str) -> dict[str, list[Face]]:
+    """Contours de chaque signe de la planche, l'origine au milieu de sa case et sur la ligne de base."""
+    out: dict[str, list[Face]] = {}
+    for face in import_svg(svg_path, flip_y=False, align=None):
+        c = face.bounding_box().center()
+        to = Pos(-(c.X // SHEET_CELL + 0.5) * SHEET_CELL, -(c.Y // SHEET_CELL) * SHEET_CELL - SHEET_BASE)
+        out.setdefault(face.label, []).append(to * face)
+    return out
 
 
-def facade_openings(D: Design) -> tuple[list, list]:
-    """(lettres, points des minutes) a decouper dans la facade, sous forme de faces VUES DE FACE."""
-    f = D.p.facade
-    letters = [Face(w) for w in _letter_wires(str(REPO_ROOT / f.svg), D.size)]
-    if f.svg_is_mirrored:
-        letters = [Pos(D.size, 0) * mirror(face, Plane.YZ) for face in letters]
-    return letters, _circles(D.minute_positions.values(), D.p.minutes.dot_d)
+def names(text: str) -> list[str]:
+    """Signes de la planche qui composent une case : la lettre d'abord, puis son accent ou l'apostrophe qui la suit."""
+    return [SIGNS.get(q, q) for q in unicodedata.normalize("NFD", text)]
 
 
-def facade(D: Design) -> Face:
-    """Facade : une plaque pleine ou les lettres et les points des minutes sont a jour."""
-    letters, dots = facade_openings(D)
-    return Face(_square(D).face().outer_wire(), [face.outer_wire() for shape in letters + dots for face in shape.faces()])
+def facade_letters(D: Design, language: str = "") -> list[list[Face]]:
+    """Lettres a decouper dans la facade d'une langue (par defaut celle qui est montree), VUES DE FACE : une liste de
+    faces par case, dans l'ordre de ``Design.cells``."""
+    f, g = D.p.facade, D.p.grid
+    signs, (x0, x1), (y0, y1) = _signs(str(REPO_ROOT / f.letters)), f.letters_x, f.letters_y
+    out = []
+    for r, row in enumerate(D.languages[language or f.language]["letters"]):
+        for c, text in enumerate(row):
+            missing = [n for n in names(text) if n not in signs]
+            if missing:
+                raise ValueError(f"{f.letters} : il manque {missing} pour « {text} »")
+            at = Pos(x0 + (x1 - x0) * c / (g.cols - 1), y0 + (y1 - y0) * r / (g.rows - 1))
+            out.append([at * face for n in names(text) for face in signs[n]])
+    return out
+
+
+def facade_dots(D: Design) -> list:
+    """Points des minutes a decouper dans la facade."""
+    return _circles(D.minute_positions.values(), D.p.minutes.dot_d)
+
+
+def facade(D: Design, language: str = "") -> Face:
+    """Facade d'une langue : une plaque pleine ou les lettres et les points des minutes sont a jour."""
+    holes = [face for faces in facade_letters(D, language) for face in faces] + [dot.face() for dot in facade_dots(D)]
+    return Face(_square(D).face().outer_wire(), [face.outer_wire() for face in holes])
 
 
 def diffuser(D: Design) -> Sketch:

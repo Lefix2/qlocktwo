@@ -1,4 +1,4 @@
-"""Remet a jour ce qui derive des sources : decoupes, plans, rendus, fichiers JLCPCB, images du site.
+"""Remet a jour ce qui derive des sources : decoupes, plans, rendus, fichiers JLCPCB, programme de l'ESP32, images du site.
 
     python tools/maj.py               refait ce qui est perime, puis controle la documentation
     python tools/maj.py --verifier    controle seulement ; sortie 1 s'il reste quelque chose a faire
@@ -34,18 +34,26 @@ def mech(*names):
     return [f"mech/qlockmech/{n}.py" for n in names]
 
 
-DESIGN = "common/design.toml"
-MODELE = [DESIGN, "mech/assets/*.svg", *mech("design", "profiles", "parts")]
+DESIGN, LANGUES = "common/design.toml", "common/langues/*.toml"
+MODELE = [DESIGN, LANGUES, "mech/assets/*.svg", *mech("design", "profiles", "parts")]
 CARTE, SCHEMA, LIB = "pcb/main/*.kicad_pcb", "pcb/main/*.kicad_sch", "pcb/lib/**/*"
 ROUTAGE = ["pcb/scripts/main_layout.py", "pcb/scripts/layoutlib.py", "pcb/scripts/matrice_v1.json"]
+COEUR = "firmware/components/core/*"
+ESP32 = [COEUR, "firmware/components/board/**/*", "firmware/main/*", "firmware/CMakeLists.txt", "firmware/partitions.csv", "firmware/sdkconfig.*",
+         "firmware/tools/construire.py", "firmware/tools/conteneur.sh"]
+ZIG = [*UV, "--with", "ziglang==0.17.1", "python"]
 
-# Trois suites d'etapes independantes, menees de front : nom, sources, commandes.
+# Chaque etape : nom, sources, commandes. Les premieres servent aux suivantes.
+COMMUN = [
+    ("phrases et table des LED", [DESIGN, LANGUES, "firmware/tools/gen_tables.py"], [[PY, "firmware/tools/gen_tables.py"]]),
+    ("moteur des pages web", [COEUR, "firmware/web/*", "firmware/tools/moteur.py"], [[*ZIG, "firmware/tools/moteur.py"]]),
+]
+# Puis des suites d'etapes independantes, menees de front.
 MECANIQUE = [
-    ("table des LED", [DESIGN, "firmware/tools/gen_ledmap.py"], [[PY, "firmware/tools/gen_ledmap.py"]]),
     ("controles de la mecanique", [*MODELE, *mech("checks")], [[*MECH, "check"]]),
     ("decoupes et impression 3D", [*MODELE, *mech("export")], [[*MECH, "export"]]),
     ("rendus et plans", [*MODELE, *mech("render", "drafting", "plans")], [[*MECH, "render"]]),
-    ("apercu du site", [*MODELE, *mech("web", "site"), "site/src/scene.js", "site/src/heure.js", "site/src/assets/salon.*", "site/outils/captures.py"], [
+    ("apercu du site", [*MODELE, *mech("web", "site"), "site/src/scene.js", "app/moteur.*", "site/src/assets/salon.*", "site/outils/captures.py"], [
         [*MECH, "site"], [*UV, "--with", "playwright", "python", "site/outils/captures.py"]]),
 ]
 ELECTRONIQUE = [
@@ -57,7 +65,16 @@ ELECTRONIQUE = [
     ("fichiers JLCPCB", [CARTE, SCHEMA, "pcb/scripts/jlc_outputs.py"], [[PY, "pcb/scripts/jlc_outputs.py"]]),
     ("schema et vues de la carte", [CARTE, SCHEMA, LIB, *ROUTAGE, "pcb/scripts/docs_outputs.py"], [[PY, "pcb/scripts/docs_outputs.py"]]),
 ]
+PROGRAMME = [
+    ("essais du programme", [COEUR, "firmware/tests/core_test.cpp", "firmware/tools/essais.py"], [[*ZIG, "firmware/tools/essais.py"]]),
+    ("programme de l'ESP32", ESP32, [[PY, "firmware/tools/construire.py"]]),
+    ("essai sur l'ESP32 emule", [*ESP32, "firmware/tests/emulateur.py"], [[PY, "firmware/tools/construire.py", "--essai"]]),
+    ("essai de l'application", [*ESP32, "app/*", "firmware/tests/*"], [
+        [*UV, "--with", "playwright", "--with", "websockets", "python", "firmware/tests/application.py"]]),
+]
 IMAGES = [
+    ("fuseaux horaires", ["site/outils/fuseaux.py"], [[*UV, "--with", "tzdata==2026.6", "python", "site/outils/fuseaux.py"]]),
+    ("icones de l'application", ["site/outils/icones.py"], [[*UV, "--with", "pillow", "python", "site/outils/icones.py"]]),
     ("carte du site", [CARTE, "pcb/scripts/web_textures.py"], [
         [*UV, "--with", "resvg-py", "--with", "numpy", "--with", "pillow", "python", "pcb/scripts/web_textures.py"]]),
     ("photo de la carte", [CARTE, LIB, "site/outils/photo_carte.py"], [[PY, "site/outils/photo_carte.py"]]),
@@ -67,7 +84,7 @@ IMAGES = [
 def empreinte(sources) -> str:
     h = hashlib.sha256()
     for motif in sources:
-        files = sorted(p for p in ROOT.glob(motif) if p.is_file())
+        files = sorted((p for p in ROOT.glob(motif) if p.is_file()), key=lambda p: p.parts)      # meme ordre sous Windows et Linux
         if not files:
             sys.exit(f"tools/maj.py : aucune source ne correspond a {motif}")
         for p in files:                                    # fins de ligne ramenees a LF : meme empreinte sous Windows et Linux
@@ -106,6 +123,9 @@ def valeurs() -> dict[str, list[str]]:
         "pcb/README.md": [
             f"{f(pcb['w'])} × {f(pcb['h'])} mm", f"{n_let} LED", f"D{n_let + 1} à D{n_led}", f"{f(ant[2] - ant[0])} × {round(ant[3] - ant[1])} mm"],
         "firmware/README.md": [f"{n_led} LED"],
+        "app/apercu.js": [
+            f"COTE = {body['size']:g}, X = [{d['grid']['x_first']:g}, {d['grid']['x_last']:g}], Y = [{d['grid']['y_first']:g}, {d['grid']['y_last']:g}], "
+            f"COIN = {d['minutes']['inset']:g}, POINT = {d['minutes']['dot_d']:g}"],
     }
 
 
@@ -116,12 +136,13 @@ def documentation() -> list[str]:
     for name in filter(None, listed):
         text = (ROOT / name).read_text(encoding="utf-8")
         out += [f"{name} : lien mort {to}" for to in re.findall(r"\]\(([^)#\s]+)", text) if "://" not in to and not (ROOT / name).parent.joinpath(to).exists()]
-    page = (ROOT / "site" / "src" / "index.html").read_text(encoding="utf-8")
-    for to in re.findall(r'(?:href|src)="([^"#]+)"', page):
-        depot = re.match(r"\{\{depot\}\}/(?:tree|blob)/main/([^{]+)$", to)
-        local = depot[1] if depot else None if "{{" in to or "://" in to else "docs/schema/qlocktwo_main.pdf" if to == "schema.pdf" else f"docs/{to}" if to.endswith(".pdf") else f"site/src/{to}"
-        if local and not (ROOT / local).exists():
-            out.append(f"site/src/index.html : lien mort {to}")
+    ailleurs = {"schema.pdf": "docs/schema/qlocktwo_main.pdf", "plans_cotes.pdf": "docs/plans_cotes.pdf", "app/": "app", "../": "site/src"}
+    for name in ("site/src/index.html", "app/index.html"):
+        for to in re.findall(r'(?:href|src)="([^"#]+)"', (ROOT / name).read_text(encoding="utf-8")):
+            depot = re.match(r"(?:\{\{depot\}\}|https://github\.com/Lefix2/qlocktwo)/(?:tree|blob)/main/([^{]+)$", to)
+            local = depot[1] if depot else None if "{{" in to or "://" in to else ailleurs.get(to) or f"{name.rsplit('/', 1)[0]}/{to}".replace("app/../", "site/src/")
+            if local and not (ROOT / local).exists():
+                out.append(f"{name} : lien mort {to}")
     for name, passages in valeurs().items():
         text = " ".join((ROOT / name).read_text(encoding="utf-8").replace("\u00a0", " ").split())
         out += [f"{name} : il manque « {p} »" for p in passages if p not in text]
@@ -160,8 +181,10 @@ def main() -> int:
                 print(f"{name} : a jour ({time.time() - start:.0f} s)", flush=True)
         return ok
 
-    with ThreadPoolExecutor() as pool:
-        done = all(list(pool.map(suite, (MECANIQUE, ELECTRONIQUE, IMAGES))))
+    done = suite(COMMUN)
+    if done or args.verifier:
+        with ThreadPoolExecutor() as pool:
+            done = all([*pool.map(suite, (MECANIQUE, ELECTRONIQUE, PROGRAMME, IMAGES)), done])
     problems = documentation()
     print("\n".join(problems) if problems else "documentation : liens et valeurs a jour")
     return 0 if done and not problems else 1

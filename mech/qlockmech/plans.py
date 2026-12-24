@@ -1,4 +1,4 @@
-"""Plans cotes A3, une feuille par piece, dans un seul PDF : ``docs/plans_cotes.pdf``.
+"""Plans cotes A3, une feuille par piece, dans un seul PDF : ``docs/plans_cotes.pdf``. Les facades des autres langues sont a la fin.
 
 Les vues a plat viennent des memes profils que les DXF, les coupes sont prises dans les solides que
 ``checks`` controle ; les cotes sont mesurees sur cette geometrie (voir ``drafting``). Aucune
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from build123d import Plane, Pos, Rectangle
+from build123d import Circle, Plane, Pos, Rectangle
 from matplotlib import rc_context
 
 from . import parts as pm
@@ -77,8 +77,7 @@ def ensemble(D: Design, B) -> Sheet:
     k, y0 = 1 / 3, 268.0
     v = View(S, (26, y0), k)
     v.box(0, s, 0, s, fill=ACRYLIC, w=0.25)
-    letters, dots = profiles.facade_openings(D)
-    v.draw(letters + dots, fill="white", w=0)
+    v.draw([*sum(profiles.facade_letters(D), []), *profiles.facade_dots(D)], fill="white", w=0)
     v.hdim(0, s, y0 + 8)
     v.vdim(0, s, 18)
     S.caption(26 + s * k / 2, y0 - s * k - 7, "Vue de face")
@@ -601,9 +600,9 @@ def facade(D: Design, B) -> Sheet:
     x0, y0 = 38.0, 268.0
     v = View(S, (x0, y0), 0.5)
     v.draw(profiles.facade(D), fill=SHEET, w=0.3)
-    letters, dots = profiles.facade_openings(D)
+    letters = profiles.facade_letters(D)
     v.draw(profiles.facade_steel(D), w=0.25, color=SOFT, dash=HIDDEN)
-    # la grille est celle des puits, que les lettres du SVG ne suivent qu'a 1 mm pres : ses axes sont imposes
+    # la grille est celle des puits, que les lettres ne suivent qu'a 0,5 mm pres : ses axes sont imposes
     v.a.update((g.x_first, g.x_last))
     v.b.update((g.y_first, g.y_last))
     top, bot, left, right = y0, y0 - s / 2, x0, x0 + s / 2
@@ -636,8 +635,8 @@ def facade(D: Design, B) -> Sheet:
     a, b = D.cell(0, 0)
     d = View(S, (xc, yc), k, origin=(a, b), window=(a - 8, a + 8 + D.pitch_x, b - 10, b + 10))
     d.box(a - 8, a + 8 + D.pitch_x, b - 10, b + 10, fill=SHEET, w=0)
-    d.draw(letters, fill="white", w=0.3)
-    first = min(letters, key=lambda q: abs(q.bounding_box().center().X - a) + abs(q.bounding_box().center().Y - b)).bounding_box()
+    d.draw(letters[0] + letters[1], fill="white", w=0.3)
+    first = letters[0][0].bounding_box()
     d.vdim(first.min.Y, first.max.Y, xc - 12, first.min.X, digits=1)
     d.hdim(first.min.X, first.max.X, yc - 23, first.max.Y, digits=1, side=1)
     d.a.update((round(a, 4), round(a + D.pitch_x, 4)))              # colonnes de la grille
@@ -655,9 +654,9 @@ def facade(D: Design, B) -> Sheet:
     r = D.p.block.corner_r - D.p.block.clearance - f.diffuser_margin
     w.radius(e1 - r, e1 - r, r, w.P(330, 330), "4 × R{}")
     S.caption(xf + (e1 - e0) * kf / 2, yf - (e1 - e0) * kf - 6, f"Film diffusant {fmt(f.diffuser_t)} (1:6)", "entier : aucun trou en face des vis ni des aimants")
-    web, letter = letter_web(D)
+    web, letter = letter_web(D, [f.language])
     S.notes(TAB, 76, ["Lettres et points découpés au travers. Le DXF fait foi : les",
-                      "lettres suivent la grille des puits à 1 mm près.",
+                      "lettres suivent la grille des puits à 0,5 mm près.",
                       f"Les ponts du {letter} font {fmt(round(web, 1))} mm.",
                       f"{v.count(m.steel_d)} pastilles d'acier Ø{fmt(m.steel_d)} × {fmt(m.steel_t)} collées au dos, en face",
                       f"des aimants. Façade posée à {fmt(D.d_facade_back)} mm du cadre."])
@@ -808,10 +807,42 @@ def imprimees(D: Design, B) -> Sheet:
     return S
 
 
+# ------------------------------- a la suite : facades des autres langues, deux par feuille
+def facades(D: Design, codes: list[str], number: int) -> Sheet:
+    s, g, f = D.size, D.p.grid, D.p.facade
+    S = Sheet(number, "facades", "Façades en " + " et en ".join(D.languages[c]["nom"] for c in codes), "1:2,5, 2:1", "face",
+              f"PMMA noir {fmt(f.t)}, ou aluminium {fmt(f.alu_t)}", "à la place du plan 09")
+    for q, code in enumerate(codes):
+        x0, y0, k, r = 25.0 + 197.0 * q, 278.0, 1 / 2.5, g.well_d / 2
+        v = View(S, (x0, y0), k)
+        v.draw(profiles.facade(D, code), fill=SHEET, w=0.3)
+        v.draw(profiles.facade_steel(D), w=0.18, color=SOFT, dash=HIDDEN)
+        S.caption(x0 + s * k / 2, y0 - s * k - 7, f"En {D.languages[code]['nom']}", f"facade_{code}.dxf")
+        # une lettre qui porte un signe, grandie dans son puits
+        faces = profiles.facade_letters(D, code)
+        text, at, both = next(((t, D.cells[n], faces[n]) for n, t in enumerate(sum(D.languages[code]["letters"], [])) if len(profiles.names(t)) > 1), ("", None, None))
+        if not text:
+            continue
+        a, b = at
+        xc, yc = 62.0 + 105 * q, 48.0
+        d = View(S, (xc, yc), 2, origin=at)
+        d.draw([Pos(a, b) * Circle(r)], fill=SHEET, w=0.18, color=SOFT, dash=HIDDEN)
+        d.draw(both, fill="white", w=0.3)
+        mark = both[-1].bounding_box()
+        d.hdim(mark.min.X, mark.max.X, yc + 2 * r + 4, mark.min.Y, digits=1, side=1)
+        d.vdim(mark.min.Y, mark.max.Y, xc + 2 * r + 5, mark.max.X, digits=1)
+        S.caption(xc, yc - 2 * r - 6, f"{text} (2:1)", f"en tirets : puits Ø{fmt(g.well_d)}")
+    S.notes(TAB, 74, ["Mêmes plaque, points et pastilles que la façade du plan 09 :", "seules les lettres changent. Le DXF fait foi."])
+    return S
+
+
 SHEETS = (ensemble, coupe, details, cadre, panneau_l1, panneau_l2, cale_l4, fond, facade, carte, imprimees)
 
 
 def export(D: Design, built, pdf: Path) -> Path:
     """Dessine toutes les feuilles et les ecrit dans un seul PDF."""
+    others = [code for code in D.languages if code != D.p.facade.language]
     with rc_context(RC):
-        return save([make(D, built) for make in SHEETS], Path(pdf), D.p.meta.name, D.p.meta.revision)
+        sheets = [make(D, built) for make in SHEETS]
+        sheets += [facades(D, others[k:k + 2], len(SHEETS) + 1 + k // 2) for k in range(0, len(others), 2)]
+        return save(sheets, Path(pdf), D.p.meta.name, D.p.meta.revision)

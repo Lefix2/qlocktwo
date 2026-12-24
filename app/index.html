@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Horloge : réglages</title>
+<meta name="description" content="Réglages de l’horloge à lettres par Bluetooth : couleur, luminosité, animations météo, heures calmes, Wi-Fi.">
+<meta name="theme-color" content="#c3bdb3">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://geocoding-api.open-meteo.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-192.png">
+<link rel="preload" href="../fonts/D-DIN.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+
+<header class="scene">
+  <p><strong id="nom">Horloge</strong> <span id="etat" role="status">Non reliée</span></p>
+  <canvas id="apercu" role="img" aria-label="Aperçu de l’horloge"></canvas>
+</header>
+
+<div class="reglages">
+<nav aria-label="Réglages">
+  <button type="button" data-volet="affichage" aria-current="page">Affichage</button>
+  <button type="button" data-volet="meteo">Météo</button>
+  <button type="button" data-volet="heures">Heure</button>
+  <button type="button" data-volet="horloge">Horloge</button>
+</nav>
+
+<main>
+<section id="liaison">
+  <p id="conseil"></p>
+  <button type="button" id="relier" class="plein">Relier l’horloge</button>
+</section>
+
+<form id="reglages" autocomplete="off">
+<section id="affichage" class="volet">
+  <fieldset class="teintes">
+    <legend>Couleur</legend>
+    <label><input type="radio" name="teinte" value="ffdcae"><i class="ambre"></i>Blanc chaud</label>
+    <label><input type="radio" name="teinte" value="fff3e2"><i class="blanc"></i>Blanc</label>
+    <label><input type="radio" name="teinte" value="eef4ff"><i class="froid"></i>Blanc froid</label>
+    <label><input type="color" name="color">Autre</label>
+  </fieldset>
+  <fieldset>
+    <legend>Luminosité</legend>
+    <label><input type="radio" name="mode" value="auto">Automatique</label>
+    <label><input type="radio" name="mode" value="fixe">Fixe</label>
+    <div data-mode="fixe">
+      <label class="curseur">Niveau <input type="range" name="bright" min="1" max="100"><output></output></label>
+    </div>
+    <div data-mode="auto">
+      <p class="aide">Un capteur au dos de l’horloge mesure la lumière de la pièce.</p>
+      <label class="curseur">Dans le noir <input type="range" name="low" min="1" max="100"><output></output></label>
+      <label class="curseur">En plein jour <input type="range" name="high" min="1" max="100"><output></output></label>
+      <p data-reliee><button type="button" id="jour">Il fait plein jour en ce moment</button></p>
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>« <span id="intro">IL EST</span> »</legend>
+    <label><input type="radio" name="intro" value="always">Toujours affiché</label>
+    <label><input type="radio" name="intro" value="halves">Aux heures pleines et aux demies seulement</label>
+  </fieldset>
+  <fieldset>
+    <legend>Langue</legend>
+    <div id="langues"></div>
+    <p class="aide">À changer avec la façade : les lettres découpées doivent être celles de l’aperçu.</p>
+  </fieldset>
+</section>
+
+<section id="meteo" class="volet" hidden>
+  <p id="temps"></p>
+  <fieldset>
+    <legend>Lieu</legend>
+    <p id="lieu"></p>
+    <label class="champ">Ville <input type="search" id="ville" maxlength="60" enterkeyhint="search"></label>
+    <ul id="villes" class="liste"></ul>
+    <p class="boutons"><button type="button" id="ici">Utiliser ma position</button> <button type="button" id="nulle-part">Effacer le lieu</button></p>
+  </fieldset>
+  <fieldset>
+    <legend>Animations</legend>
+    <label><input type="radio" name="show" value="always">En continu</label>
+    <label><input type="radio" name="show" value="brief">Vingt secondes toutes les cinq minutes</label>
+    <label><input type="radio" name="show" value="off">Jamais</label>
+    <label class="curseur">Intensité <input type="range" name="level" min="10" max="100" step="5"><output></output></label>
+  </fieldset>
+  <fieldset>
+    <legend>Essayer</legend>
+    <p class="boutons" id="essais">
+      <button type="button" data-essai="clear,100,20,0,0">Beau temps</button>
+      <button type="button" data-essai="clear,100,20,1,0">Nuit claire</button>
+      <button type="button" data-essai="scattered,50,30,0,0">Éclaircies</button>
+      <button type="button" data-essai="clouds,80,40,0,0">Nuages</button>
+      <button type="button" data-essai="fog,80,10,0,0">Brouillard</button>
+      <button type="button" data-essai="rain,70,30,0,0">Pluie</button>
+      <button type="button" data-essai="snow,65,20,0,0">Neige</button>
+      <button type="button" data-essai="storm,90,50,0,0">Orage</button>
+    </p>
+  </fieldset>
+  <p class="aide">Météo et recherche de villes : <a href="https://open-meteo.com/">Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/deed.fr">CC BY 4.0</a>).</p>
+</section>
+
+<section id="heures" class="volet" hidden>
+  <div data-reliee>
+    <p id="source"></p>
+    <button type="button" id="mettre-a-l-heure">Mettre à l’heure du téléphone</button>
+  </div>
+  <fieldset>
+    <legend>Fuseau horaire</legend>
+    <select name="zone" aria-label="Fuseau horaire"></select>
+  </fieldset>
+  <fieldset>
+    <legend>Heures calmes</legend>
+    <p class="plage"><label>De <input type="time" name="from" required></label> <label>à <input type="time" name="to" required></label></p>
+    <label><input type="radio" name="night" value="same">Comme le reste de la journée</label>
+    <label><input type="radio" name="night" value="calm">Sans animation</label>
+    <label><input type="radio" name="night" value="off">LED éteintes ; un appui sur un bouton rallume l’heure un moment</label>
+  </fieldset>
+</section>
+
+<section id="horloge" class="volet" hidden>
+  <fieldset>
+    <legend>Nom</legend>
+    <input type="text" name="name" maxlength="24" aria-label="Nom de l’horloge" enterkeyhint="done">
+  </fieldset>
+  <fieldset data-reliee>
+    <legend>Wi-Fi</legend>
+    <p id="wifi"></p>
+    <ul id="reseaux" class="liste"></ul>
+    <div id="acces" hidden>
+      <label class="champ">Mot de passe de « <span id="reseau"></span> » <input type="password" id="cle" minlength="8" maxlength="64" autocomplete="off" enterkeyhint="go"></label>
+      <p class="boutons"><button type="button" id="rejoindre" class="plein">Relier</button></p>
+    </div>
+    <p class="boutons"><button type="button" id="chercher">Chercher les réseaux</button> <button type="button" id="oublier-wifi">Oublier ce réseau</button></p>
+    <p class="aide">Le Wi-Fi apporte l’heure exacte et la météo.</p>
+  </fieldset>
+  <fieldset data-reliee>
+    <legend>État</legend>
+    <dl id="mesures"></dl>
+    <p class="boutons"><button type="button" id="essai-led">Essayer les LED</button></p>
+  </fieldset>
+  <fieldset data-reliee>
+    <legend>Téléphones</legend>
+    <p id="telephones"></p>
+    <p class="aide">Pour en ajouter un, maintenez les boutons 5 et 60 de l’horloge pendant trois secondes.</p>
+    <p class="boutons"><button type="button" id="oublier-telephones">Oublier tous les téléphones</button> <button type="button" id="tout-effacer">Effacer tous les réglages</button></p>
+  </fieldset>
+  <p id="installation" hidden><button type="button" id="installer">Installer l’application</button></p>
+  <p class="aide"><a href="../">Le projet</a>. QLOCKTWO est une marque de Biegert &amp; Funk, sans lien avec cette horloge.</p>
+</section>
+</form>
+</main>
+</div>
+</body>
+</html>

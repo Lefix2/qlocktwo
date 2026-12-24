@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Horloge à lettres 45 × 45 cm, réplique personnelle de la QLOCKTWO Classic</title>
-<meta name="description" content="Réplique personnelle de la QLOCKTWO Classic, en français. Vue éclatée en 3D, plans cotés et fichiers de fabrication en libre accès.">
+<meta name="description" content="Réplique personnelle de la QLOCKTWO Classic, en {{langues}}. Vue éclatée en 3D, plans cotés et fichiers de fabrication en libre accès.">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="fr_FR">
 <meta property="og:title" content="L’heure en toutes lettres">
-<meta property="og:description" content="Réplique personnelle de la QLOCKTWO Classic, en français. Vue éclatée, plans cotés et fichiers de fabrication.">
+<meta property="og:description" content="Réplique personnelle de la QLOCKTWO Classic, en {{langues}}. Vue éclatée, plans cotés et fichiers de fabrication.">
 <meta property="og:url" content="{{site}}">
 <meta property="og:image" content="{{site}}assets/apercu.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -26,6 +26,7 @@
   <nav aria-label="Sections">
     <a href="#eclate">Vue éclatée</a>
     <a href="#electronique">Électronique</a>
+    <a href="#application">Application</a>
     <a href="#fabrication">Fabrication</a>
     <a href="{{depot}}">GitHub</a>
   </nav>
@@ -51,7 +52,7 @@
   <section id="accueil" class="pas" data-pose="accueil">
     <div>
       <h1>L’heure en toutes lettres</h1>
-      <p>Réplique personnelle de la QLOCKTWO Classic de {{taille_cm}} cm, en version française. La mécanique et l’électronique ont été redessinées pour ce projet. Les plans et les fichiers de fabrication sont en libre accès.</p>
+      <p>Réplique personnelle de la QLOCKTWO Classic de {{taille_cm}} cm, en {{langues}}. La mécanique et l’électronique ont été redessinées pour ce projet. Les plans et les fichiers de fabrication sont en libre accès.</p>
       <p class="liens"><a href="#facade">Ouvrir l’horloge</a> <a href="plans_cotes.pdf">Plans cotés (PDF)</a></p>
     </div>
   </section>
@@ -99,7 +100,13 @@
     </div>
   </section>
 
-  <section class="pas vivant" data-pose="fermee" aria-hidden="true"></section>
+  <section id="meteo" class="pas" data-pose="meteo">
+    <div>
+      <h2>Météo</h2>
+      <p>Reliée au Wi-Fi, l’horloge suit le temps qu’il fait dehors. Des reflets, des nuages, des gouttes, des flocons ou des éclairs passent derrière l’heure, qui reste lisible.</p>
+      <p class="temps vivant"><b aria-hidden="true">Beau temps</b> <input type="range" min="0" max="6" value="0" aria-label="Temps qu’il fait"></p>
+    </div>
+  </section>
   </div>
 </div>
 
@@ -119,6 +126,17 @@
   </div>
 </section>
 
+<section id="application" class="page">
+  <div class="colonnes">
+    <h2>Application</h2>
+    <div>
+      <p>L’horloge se règle depuis un téléphone, par Bluetooth : couleur, luminosité, langue, animations, heures calmes, Wi-Fi. Pour l’appairer, il suffit de recopier le code à six chiffres qu’elle affiche sur ses lettres.</p>
+      <p>L’application est une page web : elle s’ouvre dans Chrome ou Edge, sur Android et sur ordinateur, et peut s’installer sur l’écran d’accueil. Sur iPhone, Safari n’a pas accès au Bluetooth ; il faut l’ouvrir dans le navigateur Bluefy.</p>
+      <p class="liens"><a href="app/">Ouvrir l’application</a> <a href="{{depot}}/tree/main/firmware">Programme de l’ESP32</a></p>
+    </div>
+  </div>
+</section>
+
 <section id="fabrication" class="page">
   <div class="colonnes">
     <h2>Fabrication</h2>
@@ -134,7 +152,7 @@
     <thead><tr><th scope="col">Pièces</th><th scope="col">Fabrication</th><th scope="col">Fichiers</th></tr></thead>
     <tbody>
       <tr><th scope="row">Corps et bloc lumière</th><td>MDF découpé au laser, collé, laqué</td><td><a href="{{depot}}/tree/main/mech/exports/laser">DXF</a></td></tr>
-      <tr><th scope="row">Façade</th><td>PMMA ou métal découpé au laser</td><td><a href="{{depot}}/blob/main/mech/exports/laser/facade.dxf">DXF</a></td></tr>
+      <tr><th scope="row">Façade</th><td>PMMA ou métal découpé au laser</td><td>DXF {{facades}}</td></tr>
       <tr><th scope="row">Carte</th><td>Circuit imprimé et assemblage par JLCPCB</td><td><a href="{{depot}}/tree/main/pcb/main/fab">Gerber, nomenclature, placement</a></td></tr>
       <tr><th scope="row">Support mural, boutons</th><td>Impression 3D</td><td><a href="{{depot}}/tree/main/mech/exports/stl">STL</a></td></tr>
       <tr><th scope="row">Montage</th><td>Quincaillerie et étapes</td><td><a href="{{depot}}/blob/main/docs/montage.md">Guide</a>, <a href="plans_cotes.pdf">plans cotés</a></td></tr>
@@ -150,6 +168,7 @@
     <div><dt>Affichage</dt><dd>L’heure de cinq en cinq minutes, et un point allumé dans un angle pour chaque minute de plus</dd></div>
     <div><dt>Éclairage</dt><dd>{{n_led}} LED {{led}}, pilotées une à une</dd></div>
     <div><dt>Contrôleur</dt><dd>ESP32-S3, Wi-Fi et Bluetooth LE</dd></div>
+    <div><dt>Langues</dt><dd>Une façade par langue : {{langues}}</dd></div>
     <div><dt>Alimentation</dt><dd>USB-C, 5 V</dd></div>
     <div><dt>Avancement</dt><dd>Révision {{revision}} : {{etat}}</dd></div>
   </dl>
@@ -158,7 +177,7 @@
 
 <footer class="page">
   <p>QLOCKTWO est une marque de Biegert &amp; Funk. Ce projet personnel, sans but commercial, n’a aucun lien avec elle.</p>
-  <p>Salon : <a href="https://polyhaven.com/a/brown_photostudio_04">Brown Photostudio 04</a>, Poly Haven (CC0). Police : <a href="fonts/OFL.txt">D-DIN</a>, Datto (OFL). 3D : <a href="https://threejs.org">three.js</a> (MIT).</p>
+  <p>Salon : <a href="https://polyhaven.com/a/brown_photostudio_04">Brown Photostudio 04</a>, Poly Haven (CC0). Police : <a href="fonts/OFL.txt">D-DIN</a>, Datto (OFL). 3D : <a href="https://threejs.org">three.js</a> (MIT). Météo : <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0).</p>
 </footer>
 </body>
 </html>

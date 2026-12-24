@@ -2,7 +2,7 @@
 #  QLOCKTWO DIY -- parametres de conception (source de verite unique)
 # =============================================================================
 #  Lu par : mech/ (modele build123d), pcb/scripts/ (placement KiCad),
-#           firmware/ (generation de la table des LED).
+#           firmware/ (ordre des LED).
 #
 #  REPERE "HORLOGE" (identique au repere KiCad de la carte principale) :
 #    origine = coin haut-gauche du corps, VU DE FACE
@@ -13,9 +13,9 @@
 
 [meta]
 name = "QLOCKTWO DIY 45"
-revision = "2.13"
+revision = "2.15"
 # Etat du projet, cite tel quel par le README et le site.
-status = "conception terminée et contrôlée, premier exemplaire à fabriquer, programme de l'ESP32 à écrire."
+status = "conception terminée et contrôlée, programme essayé sur émulateur, premier exemplaire à fabriquer."
 
 # ----------------------------------------------------------------------------
 [body]
@@ -127,11 +127,13 @@ t = 3.0                      # PMMA noir, opaque ; les lettres et les points des
 alu_t = 2.0                  # variante en aluminium : la plus epaisse que les aimants retiennent avec de la marge
 diffuser_t = 0.25            # film diffusant entier, colle sur la face avant du bloc par-dessus les vis et les aimants
 diffuser_margin = 0.5        # retrait du film par rapport au bord du bloc
-svg = "mech/assets/facade_fr_mirrored.svg"
-svg_is_mirrored = true       # lettres dessinees vues de l'arriere : le modele les retourne
+letters = "mech/assets/lettres.svg"   # contours des lettres ; la grille de chaque langue de common/langues donne une facade
+letters_x = [84.147, 365.771]   # milieu des lettres de la premiere et de la derniere colonne : a 0,5 mm pres devant les LED
+letters_y = [93.374, 372.188]   # ligne de base de la premiere et de la derniere rangee
+language = "fr"              # facade montree par les plans, les rendus et le site, et langue du premier demarrage
 
 # ----------------------------------------------------------------------------
-[grid]                       # 110 lettres, 1 LED par lettre
+[grid]                       # 110 lettres, 1 LED par lettre ; ce qui y est ecrit : common/langues
 cols = 11
 rows = 10
 x_first = 84.0               # centre de la 1re colonne
@@ -139,18 +141,6 @@ x_last = 366.0               # centre de la derniere colonne (pas 28.2)
 y_first = 86.0               # centre de la 1re rangee
 y_last = 364.0               # centre de la derniere rangee (pas 30.889)
 well_d = 25.0                # diametre des puits de lumiere, a parois laquees
-letters = [
-  "ILNESTODEUX",
-  "QUATRETROIS",
-  "NEUFUNESEPT",
-  "HUITSIXCINQ",
-  "MIDIXMINUIT",
-  "ONZERHEURES",
-  "MOINSOLEDIX",
-  "ETRQUARTPMD",
-  "VINGT-CINQU",
-  "ETSDEMIEPAM",
-]
 
 [minutes]                    # 4 points d'angle, ordre horaire depuis haut-gauche
 inset = 25.0                 # distance du centre aux bords du corps

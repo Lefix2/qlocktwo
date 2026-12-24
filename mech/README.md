@@ -19,6 +19,8 @@ De l'avant vers l'arrière : façade et ses pastilles d'acier, film, bloc lumiè
   fond.
 - **Avant-trou de 1 mm** dans L4, plus petit que d'habitude : seule la pointe conique de la vis y mord.
 - **Film entier.** Il recouvre les vis et les 8 aimants, noyés dans le panneau L1.
+- **Une façade par langue.** Les lettres de [`assets/lettres.svg`](assets/lettres.svg) y suivent la grille de
+  [`common/langues`](../common/langues).
 
 ![Coupe d'une vis et d'un aimant](../docs/renders/13_coupe_vis_pourtour.png)
 
