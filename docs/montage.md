@@ -1,6 +1,6 @@
 # Fabriquer et monter l'horloge
 
-Pour la révision 2.15. Les cotes sont dans les [plans](plans_cotes.pdf) ; pour la découpe, les DXF font foi.
+Pour la révision 2.16. Les cotes sont dans les [plans](plans_cotes.pdf) ; pour la découpe, les DXF font foi.
 
 ## Faire fabriquer
 

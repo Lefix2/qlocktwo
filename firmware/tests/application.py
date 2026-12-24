@@ -138,8 +138,8 @@ async def story(bridge: Bridge, open_app):
     await page.check("[value=ffdcae]")
 
     async def warm():
-        red, _, blue = max(await bridge.ask("image"), key=max)
-        return red > 30 and blue < 0.55 * red
+        red, _, blue, white = max(await bridge.ask("image"), key=max)
+        return red > 30 and white > 20 and blue < 0.2 * red
     check("la couleur change sur les LED", await until(warm, 6))
     await page.check("[value=fixe]")
     box = await page.locator("[name=bright]").bounding_box()

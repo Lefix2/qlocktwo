@@ -5,12 +5,12 @@
 namespace qlock {
 
 constexpr float PEAK = 0.75f;              // part de la pleine puissance donnee a l'heure ; le reste sert aux reflets
-constexpr float LED_MA = 12;               // courant d'une couleur a pleine puissance (fiche WS2812B-V6)
-constexpr float LED_IDLE_MA = 0.5f;        // circuit interne d'une LED sous tension (ordre de grandeur, absent de la fiche)
+constexpr float COLOR_MA = 8, WHITE_MA = 16.5f;             // courant d'une couleur et du blanc a pleine puissance (fiche SKC6812RGBW)
+constexpr float LED_IDLE_MA = 0.29f;       // circuit interne d'une LED sous tension
 
-// Remplit les octets a envoyer (vert, rouge, bleu, dans l'ordre de la chaine) et renvoie le courant estime, en mA.
+// Remplit les octets a envoyer (vert, rouge, bleu, blanc, dans l'ordre de la chaine) et renvoie le courant estime, en mA.
 // Jamais plus de `budget_ma` : l'animation est assombrie la premiere, l'heure ne tremble pas quand un eclair passe.
-float pack(const Frame& frame, float brightness, float budget_ma, uint8_t (&out)[PIXELS * 3]);
+float pack(const Frame& frame, float brightness, float budget_ma, uint8_t (&out)[PIXELS * 4]);
 
 // Ce que les LED peuvent prendre. L'annonce du chargeur se lit sur les broches CC de la prise USB-C.
 enum class Supply : uint8_t { none, usb, medium, high };    // rien, USB par defaut, 1,5 A, 3 A

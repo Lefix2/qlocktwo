@@ -23,8 +23,8 @@ BOARDS = {"main": "qlocktwo_main"}
 # References LCSC par defaut pour les LED et leurs condensateurs (matrice v1.0 et LED des minutes :
 # champ LCSC absent du schema).
 DEFAULT_LCSC = {
-    ("WS2812B", "LED_SMD:LED_WS2812B_PLCC4_5.0x5.0mm_P3.2mm"): "C52917433",   # WS2812B-V6 5050
-    ("100nF", "Capacitor_SMD:C_0402_1005Metric"): "C1525",                    # 100 nF 16 V X7R 0402
+    ("SKC6812RGBW-NW", "qlocktwo:LED_SKC6812RGBW_PLCC4_5.0x4.9mm_P3.2mm"): "C5348912",   # OPSCO, blanc neutre
+    ("100nF", "Capacitor_SMD:C_0402_1005Metric"): "C1525",                               # 100 nF 16 V X7R 0402
 }
 LAYERS = "F.Cu,B.Cu,F.Paste,B.Paste,F.Silkscreen,B.Silkscreen,F.Mask,B.Mask,Edge.Cuts"
 

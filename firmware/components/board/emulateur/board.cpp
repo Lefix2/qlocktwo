@@ -2,7 +2,7 @@
 //   b 12          boutons enfonces (somme de qlock::Button)
 //   l 35.5        lumiere sur le mur, en lux
 //   p 0.92 0 4.9  tensions CC1, CC2 et +5 V
-//   f             derniere image envoyee : « IMAGE sous_tension vert rouge bleu... » dans l'ordre de la chaine
+//   f             derniere image envoyee : « IMAGE sous_tension vert rouge bleu blanc... » dans l'ordre de la chaine
 //   m             memoire libre, puis marge de pile de chaque tache, en octets
 //   r             redemarrage
 #include "board.hpp"
@@ -28,7 +28,7 @@ namespace {
 volatile uint8_t down = 0;
 volatile float lux = 20;
 Power supply = {0.92f, 0, 5.0f};
-uint8_t image[qlock::PIXELS * 3];
+uint8_t image[qlock::PIXELS * 4];
 bool lit = false;
 
 // L'horloge temps reel garde l'heure pendant un redemarrage, comme la vraie sur sa pile.
@@ -99,8 +99,8 @@ void console(void*) {
                 break;
             case 'r': esp_restart();
             case 'f': {
-                static char text[qlock::PIXELS * 6 + 1];
-                for (int i = 0; i < qlock::PIXELS * 3; i++) snprintf(text + 2 * i, 3, "%02x", image[i]);
+                static char text[2 * sizeof image + 1];
+                for (int i = 0; i < (int)sizeof image; i++) snprintf(text + 2 * i, 3, "%02x", image[i]);
                 printf("IMAGE %d %s\n", lit, text);
             }
         }
@@ -120,7 +120,7 @@ uint8_t buttons() { return down; }
 Power power() { return supply; }
 qlock::Bus& clock_chip() { return clock_; }
 qlock::Bus& light_sensor() { return light_; }
-void leds(const uint8_t (&bytes)[qlock::PIXELS * 3]) { memcpy(image, bytes, sizeof image); lit = true; }
+void leds(const uint8_t (&bytes)[qlock::PIXELS * 4]) { memcpy(image, bytes, sizeof image); lit = true; }
 void leds_off() { memset(image, 0, sizeof image); lit = false; }
 bool chain() { return lit; }
 void pilot(bool) {}

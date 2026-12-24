@@ -24,11 +24,12 @@ constexpr struct { gpio_num_t pin; uint8_t button; } BUTTONS[] = {
     {GPIO_NUM_6, qlock::LIGHT}, {GPIO_NUM_5, qlock::ONE}, {GPIO_NUM_4, qlock::FIVE}, {GPIO_NUM_2, qlock::SIXTY}};
 constexpr adc_channel_t CC1 = ADC_CHANNEL_8, CC2 = ADC_CHANNEL_9, BUS_5V = ADC_CHANNEL_6;      // IO9, IO10, IO7
 
-// WS2812B-V6 : chaque bit dure quatre bits du bus SPI a 3,2 MHz, 1000 pour un zero (0,31 us) et 1100 pour un un (0,63 us).
-// L'image part d'un bloc par DMA : ni le Wi-Fi ni une interruption ne peuvent la deformer.
-constexpr int SPI_HZ = 3200000, PER_LED = 12;
-constexpr size_t LEAD = 4, RESET = 128;                    // silence avant l'image, puis 320 us pour qu'elle s'affiche
-constexpr size_t LED_BYTES = LEAD + (qlock::PIXELS + 1) * PER_LED + RESET;     // une LED de trop : ses 24 bits ressortent en IO40
+// SKC6812RGBW : chaque bit occupe un octet du bus SPI a 6,15 MHz, soit 1,3 us, dont 0,33 us a l'etat haut pour un zero et
+// 0,81 us pour un un. L'image part d'un bloc par DMA : ni le Wi-Fi ni une interruption ne peuvent la deformer.
+constexpr int SPI_HZ = 80000000 / 13, BITS = 32;           // vert, rouge, bleu, blanc
+constexpr uint8_t ZERO = 0b11000000, ONE = 0b11111000;
+constexpr size_t LEAD = 4, RESET = 200;                    // silence avant l'image, puis 260 us pour qu'elle s'affiche
+constexpr size_t LED_BYTES = LEAD + (qlock::PIXELS + 1) * BITS + RESET;        // une LED de trop : ses 32 bits ressortent en IO40
 
 spi_device_handle_t spi;
 spi_transaction_t image = {};
@@ -74,7 +75,7 @@ void finish() {                                            // attend la fin de l
     int count = 0;
     pcnt_unit_get_count(pulses, &count);
     pcnt_unit_clear_count(pulses);
-    whole = count == 24;
+    whole = count == BITS;
 }
 
 void begin_leds() {
@@ -154,8 +155,7 @@ Power power() { return {volts(CC1), volts(CC2), volts(BUS_5V) * 2}; }
 qlock::Bus& clock_chip() { return clock_; }
 qlock::Bus& light_sensor() { return light_; }
 
-void leds(const uint8_t (&bytes)[qlock::PIXELS * 3]) {
-    static constexpr uint8_t PAIR[4] = {0x88, 0x8C, 0xC8, 0xCC};
+void leds(const uint8_t (&bytes)[qlock::PIXELS * 4]) {
     if (!powered) {
         gpio_set_level(LED_POWER, 1);
         vTaskDelay(pdMS_TO_TICKS(10));                     // montee du 5 V avant tout signal
@@ -164,8 +164,8 @@ void leds(const uint8_t (&bytes)[qlock::PIXELS * 3]) {
     finish();
     uint8_t* w = wire + LEAD;
     for (uint8_t byte : bytes)
-        for (int shift = 6; shift >= 0; shift -= 2) *w++ = PAIR[byte >> shift & 3];
-    memset(w, PAIR[0], PER_LED);                           // la LED de trop, noire
+        for (int bit = 7; bit >= 0; bit--) *w++ = byte >> bit & 1 ? ONE : ZERO;
+    memset(w, ZERO, BITS);                                 // la LED de trop, noire
     ESP_ERROR_CHECK(spi_device_queue_trans(spi, &image, portMAX_DELAY));
     sending = true;
 }

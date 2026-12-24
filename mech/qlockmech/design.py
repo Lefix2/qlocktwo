@@ -64,7 +64,7 @@ class Layer:
 class Design:
     """Parametres de conception + geometrie derivee."""
 
-    # Boitier des LED (WS2812B 5050) : cote du carre.
+    # Boitier des LED (5050) : cote du carre.
     LED_SIZE = 5.0
 
     def __init__(self, path: Path = DESIGN_FILE):

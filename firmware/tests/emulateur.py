@@ -124,16 +124,16 @@ class Clock:
         await self.send("b 0")
         await asyncio.sleep(0.15)
 
-    async def image(self) -> tuple[bool, list[tuple[int, int, int]]]:
-        """LED sous tension ou non, puis (rouge, vert, bleu) de chaque case et de chaque point."""
+    async def image(self) -> tuple[bool, list[tuple[int, int, int, int]]]:
+        """LED sous tension ou non, puis (rouge, vert, bleu, blanc) de chaque case et de chaque point."""
         since = len(self.log)
         await self.send("f")
-        m = await self.wait(r"^IMAGE (\d) ([0-9a-f]{684})$", since=since)
+        m = await self.wait(r"^IMAGE (\d) ([0-9a-f]{912})$", since=since)
         raw = bytes.fromhex(m[2])
-        return m[1] == "1", [(raw[3 * led + 1], raw[3 * led], raw[3 * led + 2]) for led in ORDER]
+        return m[1] == "1", [(raw[4 * led + 1], raw[4 * led], raw[4 * led + 2], raw[4 * led + 3]) for led in ORDER]
 
     async def lit(self) -> set[int]:
-        return {i for i, rgb in enumerate((await self.image())[1]) if max(rgb) > 12}
+        return {i for i, led in enumerate((await self.image())[1]) if max(led) > 12}
 
     async def shows(self, lang: str, hour: int, minute: int, timeout: float = 5) -> bool:
         """Vrai des que les lettres et les points donnent exactement cette heure."""
@@ -318,7 +318,7 @@ async def story(clock: Clock, radio: LocalLink, internet: bool):
     await asyncio.wait_for(two.gone.wait(), 5)
     await clock.press(FIVE | SIXTY, 3.3)
     await asyncio.sleep(0.6)
-    mark = {i for i, (r, g, b) in enumerate((await clock.image())[1]) if b > max(r, 5)}
+    mark = {i for i, (r, g, b, w) in enumerate((await clock.image())[1]) if b > max(r, w, 5)}
     check("5 + 60 maintenus : le signe Bluetooth, en bleu", {5, 16, 49, 60, 93} <= mark and len(mark) == 19, f"{sorted(mark)}")
     await two.connect(address, mtu=None)                    # petits paquets : la lecture se fait en plusieurs morceaux
     check("le second telephone s'appaire", await two.pair() and (await two.until(phones="2"))["phones"] == "2")
@@ -429,7 +429,11 @@ async def main() -> int:
             await clock.wait(r"« Horloge », 0 telephone", 20)
             if args.pont:
                 import pont
-                phones = [Phone(radio, n, clock.code) for n in (1, 2)]
+
+                async def typed() -> int:                   # le temps de recopier six chiffres
+                    await asyncio.sleep(3)
+                    return await clock.code()
+                phones = [Phone(radio, n, typed) for n in (1, 2)]
                 for phone in phones:
                     await phone.device.power_on()
                 await pont.serve(clock, phones)

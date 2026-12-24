@@ -85,7 +85,7 @@ def values(D: Design, built) -> dict[str, str]:
         "taille_cm": fr(D.size / 10), "cote": fr(D.size), "epaisseur": fr(depth, 0), "epaisseur_mur": fr(depth + D.p.wall_bracket.t, 0),
         "masse": fr(pm.mass_report(built)[1] / 1000, 1), "cadre": fr(D.p.body.frame_w),
         "t5": fr(lay["L1"].t), "t3": fr(lay["L4"].t), "t_cadre": fr(sum(q.t for q in D.crowns.values())), "t_bloc": fr(sum(q.t for q in D.panels.values())), "t_film": fr(fac.diffuser_t),
-        "n_led": str(len(D.led_chain)), "led": D.p.leds.type.split("-")[0], "n_lettres": str(len(D.cells)),
+        "n_led": str(len(D.led_chain)), "n_lettres": str(len(D.cells)),
         "n_vis": {16: "Seize"}.get(len(blk.screws), str(len(blk.screws))), "n_aimants": {8: "huit"}.get(len(mag.positions), str(len(mag.positions))),
         "carte": fr(D.p.pcb.main.w), "n_composants": str(placed),
         "plaque": f"{fr(D.p.laser.stock[0])}\u00a0×\u00a0{fr(D.p.laser.stock[1])}",

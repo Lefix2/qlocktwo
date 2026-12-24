@@ -139,7 +139,7 @@ void Panel::compose(const Now& now, const Settings& s, const Weather& weather, S
             return;
         case View::done: out.lit = big('O', 'K'); out.fade = 0.4f; return;
         case View::test: {
-            static const Rgb MARKS[4] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {1, 1, 1}};
+            static const Rgb MARKS[4] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, from_srgb(NEUTRAL)};
             for (int i = 0; i < PIXELS; i++) out.lit.set(i);
             out.color = MARKS[(int)(age_ / 2) & 3];
             out.fade = 0;

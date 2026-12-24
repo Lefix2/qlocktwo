@@ -3,7 +3,7 @@
 
 namespace qlock {
 
-const char REVISION[] = "2.15";
+const char REVISION[] = "2.16";
 
 const uint8_t LED_ORDER[PIXELS] = {
       0,   1,   2,   3,   4,   5,   6,   7,   8,   9,  10,

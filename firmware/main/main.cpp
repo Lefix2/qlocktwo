@@ -177,7 +177,7 @@ extern "C" void app_main() {
     static Renderer renderer(esp_random());
     static Scene scene;
     static Frame frame;
-    static uint8_t bytes[PIXELS * 3];
+    static uint8_t bytes[PIXELS * 4];
     static LightSensor light(board::light_sensor());
     Buttons buttons;
     Budget budget;

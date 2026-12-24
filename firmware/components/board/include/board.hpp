@@ -14,7 +14,7 @@ Power power();
 qlock::Bus& clock_chip();
 qlock::Bus& light_sensor();
 
-void leds(const uint8_t (&bytes)[qlock::PIXELS * 3]);      // met les LED sous tension au besoin, puis envoie l'image
+void leds(const uint8_t (&bytes)[qlock::PIXELS * 4]);      // met les LED sous tension au besoin, puis envoie l'image
 void leds_off();                                           // coupe leur alimentation
 bool chain();                                              // la derniere image est ressortie au bout de la chaine
 void pilot(bool on);                                       // temoin, au dos de la carte

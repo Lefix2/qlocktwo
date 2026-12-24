@@ -1,7 +1,7 @@
 # Électronique
 
-Une carte de 418 × 418 mm, 2 couches. Devant, les 110 LED WS2812B de la matrice, en serpentin depuis le haut gauche, puis
-les 4 LED des minutes (D111 à D114 : bas gauche, haut gauche, haut droite, bas droite). Tout le reste est au dos.
+Une carte de 418 × 418 mm, 2 couches. Devant, les 110 LED de la matrice, en serpentin depuis le haut gauche, puis les
+4 LED des minutes (D111 à D114 : bas gauche, haut gauche, haut droite, bas droite). Tout le reste est au dos.
 [Schéma](../docs/schema/qlocktwo_main.pdf), [brochage](../firmware/README.md).
 
 ![Dos de la carte](../docs/pcb/main_dos_controleur.png)
@@ -9,6 +9,7 @@ les 4 LED des minutes (D111 à D114 : bas gauche, haut gauche, haut droite, bas 
 | Fonction | Choix |
 |---|---|
 | Alimentation | USB-C 5 V, TVS, fusible réarmable de 3 A ; l'ESP32 mesure les lignes CC et le 5 V |
+| LED | SKC6812RGBW-NW : rouge, vert, bleu et blanc neutre dans un boîtier de 5 mm |
 | Rail des LED | TPS22965 : démarrage progressif, extinction complète ; 6 × 47 µF répartis |
 | Contrôleur | ESP32-S3-MINI-1-N8 ; antenne au-dessus d'une découpe de 45 × 19 mm, sans cuivre à moins de 15 mm |
 | Données des LED | 74AHCT1G125 (3,3 → 5 V) contre D1 ; la fin de chaîne revient à l'ESP32, pour un autotest |

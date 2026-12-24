@@ -20,6 +20,7 @@ struct Frame {
 };
 
 Rgb from_srgb(uint32_t rrggbb);            // couleur d'un selecteur de couleurs -> lumiere
+constexpr uint32_t NEUTRAL = 0xFFF3E2;     // le blanc neutre : seule la LED blanche s'allume
 
 inline float clamp01(float x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
 inline float smooth(float a, float b, float x) { x = clamp01((x - a) / (b - a)); return x * x * (3 - 2 * x); }

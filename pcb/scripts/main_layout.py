@@ -85,6 +85,11 @@ def minute_leds():
     return out
 
 
+# SKC6812RGBW : 1 = GND, 2 = DIN, 3 = VDD, 4 = DOUT. Les pistes, reprises du v1.0, arrivent en ces
+# points de chaque plage (repere de l'empreinte), a 0.25 mm de son centre.
+LED_ANCHOR = {'1': (2.45, 1.65), '2': (2.45, -1.65), '3': (-2.45, -1.65), '4': (-2.45, 1.65)}
+
+
 def load(snapshot):
     # matrice_v1.json : cuivre de la matrice repris du v1.0 ; tout le reste vient de route()
     return Board(str(snapshot), base=str(HERE / 'matrice_v1.json'))
@@ -465,28 +470,35 @@ def route(b):
     # haut-gauche -> haut-droite -> bas-droite -> retour de chaine vers le module. Tout est sur
     # F.Cu, dans la couronne exterieure, a 2.3 mm au-dela des trous de vis ; chaque LED reprend
     # le motif de la matrice (condensateur, via de masse sous le boitier).
-    for led, (cap, x, y, r) in minute_leds().items():
+    corners = minute_leds()
+
+    def L(led, pad):
+        _, x, y, r = corners[led]
+        dx, dy = rot(LED_ANCHOR[pad], r)
+        return (round(x + dx, 4), round(y + dy, 4))
+
+    for led, (cap, x, y, r) in corners.items():
         vx, vy = rot((-0.48, -1.28), r)
         via = (round(x + vx, 4), round(y + vy, 4))
         V(VSS, *via)
-        T(VSS, 'F.Cu', S, [P(cap, '2'), via, P(led, '3')])
+        T(VSS, 'F.Cu', S, [P(cap, '2'), via, L(led, '1')])
     # sortie de la matrice : le via v1 de D110 est enferme par la piste des donnees (B.Cu) et par
     # BOOT / RESET (F.Cu) ; il passe sous ces deux dernieres sur B.Cu, puis repart sur F.Cu
     D110 = 'Net-(D110-DOUT)'
     v110, yh = (57.0349, 350.036), 354.2
     T(D110, 'B.Cu', S, [v110, (v110[0], yh)])
     V(D110, v110[0], yh)
-    dx, dy = P('D111', '4')
+    dx, dy = L('D111', '2')
     T(D110, 'F.Cu', S, [(v110[0], yh), (dx + 3.55, yh + (v110[0] - dx - 3.55)), (dx + 3.55, dy - 0.85), (dx + 2.7, dy), (dx, dy)])
     MTL, MTR, MBR = '/MIN_TL_IN', '/MIN_TR_IN', '/MIN_BR_IN'
-    (ax, ay), (bx, by) = P('D111', '2'), P('D112', '4')
+    (ax, ay), (bx, by) = L('D111', '4'), L('D112', '2')
     T(MTL, 'F.Cu', S, [(ax, ay), (ax, by + 3.55 + (ax - bx)), (bx, by + 3.55), (bx, by)])
-    (ax, ay), (bx, by) = P('D112', '2'), P('D113', '4')
+    (ax, ay), (bx, by) = L('D112', '4'), L('D113', '2')
     T(MTR, 'F.Cu', S, [(ax, ay), (bx - 3.55 - (ay - by), ay), (bx - 3.55, by), (bx, by)])
-    (ax, ay), (bx, by) = P('D113', '2'), P('D114', '4')
+    (ax, ay), (bx, by) = L('D113', '4'), L('D114', '2')
     T(MBR, 'F.Cu', S, [(ax, ay), (ax, by - 3.55 - (bx - ax)), (bx, by - 3.55), (bx, by)])
     # retour de fin de chaine : en diagonale dans l'angle bas-droit, puis via au pied de R10
-    ax, ay = P('D114', '2')
+    ax, ay = L('D114', '4')
     vr = (296.0, 347.5)
     py = P('R10', '1')[1]
     T(LR, 'B.Cu', S, [P('R10', '1'), (vr[0] - abs(vr[1] - py), py), vr])

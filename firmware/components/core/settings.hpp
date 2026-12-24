@@ -3,6 +3,7 @@
 #include <stddef.h>
 
 #include "cells.hpp"
+#include "light.hpp"
 
 namespace qlock {
 
@@ -13,7 +14,7 @@ struct Settings {
     char name[25] = "Horloge";             // nom Bluetooth
     int language = 0;
     Intro intro = Intro::always;
-    uint32_t color = 0xFFF3E2;
+    uint32_t color = NEUTRAL;
     int bright = 0;                        // luminosite en % ; 0 = automatique
     int low = 4, high = 100;               // en automatique : dans le noir, en plein jour
     float day = 60;                        // lumiere au dos de l'horloge en plein jour, en lux

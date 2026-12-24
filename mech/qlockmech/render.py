@@ -365,7 +365,7 @@ def standard_views(scene: Scene, D: Design, outdir: Path, only: tuple[str, ...] 
     d_wall = D.d_panel_out - wb.t
     section("09_coupe_accroche.png", (s / 2, 0.0), AX, ya, yb, d_wall - 8.5, stack_labels(ya + 0.8, yb - 17.5) + [
         (f"carte {pm.t:g}", yb - 8.0, pcb_mid, "g"),
-        ("LED WS2812B", D.row_y(1) + 3.6, D.d_pcb_front + 4.0, "g"),
+        (f"LED {D.p.leds.type.split('-')[0]}", D.row_y(1) + 3.6, D.d_pcb_front + 4.0, "g"),
         (f"capteur VEML7700 sous un trou d{i.als.hole_d:g}", i.als.y, below - 0.6, "c"),
         ("support mural", wb.y + 0.4, d_wall + 6.0, "g"),
         (f"plaque {wb.keyhole_plate_t:g}", hg.y + wb.keyhole_slot_d / 2 + 0.8, D.d_panel_out - wb.keyhole_plate_t / 2, "g"),

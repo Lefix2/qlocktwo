@@ -169,30 +169,47 @@ static void test_animations() {
 
 static void test_output() {
     Frame f = {};
-    uint8_t bytes[PIXELS * 3];
+    uint8_t bytes[PIXELS * 4];
     CHECK(fabsf(pack(f, 1, 2400, bytes) - LED_IDLE_MA * PIXELS) < 0.01f);
     for (uint8_t b : bytes) CHECK(b == 0);
     const Cells lit = phrase(LANGUAGES[0], 16, 38, Intro::always);     // QUATRE HEURES MOINS VINGT-CINQ... la plus longue
     int letters = 0;
-    for (int i = 0; i < PIXELS; i++) if (lit.has(i)) { f.text[i] = from_srgb(0xFFFFFF); letters++; }
+    for (int i = 0; i < PIXELS; i++) if (lit.has(i)) { f.text[i] = from_srgb(NEUTRAL); letters++; }
     const float free = pack(f, 1, 1e6f, bytes);
     printf("  %d lettres blanches a pleine puissance : %.0f mA\n", letters, (double)free);
-    CHECK(free > 400 && free < 800);
+    CHECK(free > 300 && free < 600);
+    for (int i = 0; i < PIXELS; i++) {                     // seule la LED blanche travaille
+        const uint8_t* led = bytes + 4 * LED_ORDER[i];
+        CHECK(led[0] == 0 && led[1] == 0 && led[2] == 0 && led[3] == (lit.has(i) ? 191 : 0));
+    }
     for (float budget : {60.0f, 100.0f, 330.0f, 500.0f}) CHECK(pack(f, 1, budget, bytes) <= budget);
     CHECK(pack(f, 1, 10, bytes) <= LED_IDLE_MA * PIXELS + 0.01f);
     // a la limite du chargeur, un eclair ne fait pas trembler l'heure
-    uint8_t calm[PIXELS * 3];
+    uint8_t calm[PIXELS * 4];
     f.share = 0.15f;
     pack(f, 1, 330, calm);
     for (int i = 0; i < LETTERS; i++) if (!lit.has(i)) f.glow[i] = {0.8f, 0.8f, 1};
     CHECK(pack(f, 1, 330, bytes) <= 330);
-    for (int i = 0; i < PIXELS; i++) for (int k = 0; k < 3; k++) if (lit.has(i)) CHECK(bytes[LED_ORDER[i] * 3 + k] == calm[LED_ORDER[i] * 3 + k]); else if (i < LETTERS && k == 0) CHECK(bytes[LED_ORDER[i] * 3 + k] > 0);
+    for (int i = 0; i < PIXELS; i++) for (int k = 0; k < 4; k++) if (lit.has(i)) CHECK(bytes[LED_ORDER[i] * 4 + k] == calm[LED_ORDER[i] * 4 + k]); else if (i < LETTERS && k == 3) CHECK(bytes[LED_ORDER[i] * 4 + k] > 0);
     for (Rgb& c : f.text) c = {5, 5, 5};                   // image absurde : bornee
     CHECK(pack(f, 1, 1200, bytes) <= 1200);
     f = {};
-    f.text[COLS] = {1, 0, 0};                              // premiere lettre de la 2e rangee : LED 21, chaine en serpentin
+    const uint8_t* led = bytes + 4 * 21;                   // premiere lettre de la 2e rangee : LED 21, chaine en serpentin
+    f.text[COLS] = {1, 0, 0};
     pack(f, 1, 1200, bytes);
-    CHECK(bytes[21 * 3 + 1] > 100 && bytes[21 * 3] < 20 && bytes[21 * 3 + 2] < 5);
+    CHECK(led[1] > 200 && led[0] < 20 && led[2] < 5 && led[3] < 10);
+    f.text[COLS] = {1, 1, 0};                              // trop vif pour les LED : assombri, mais toujours jaune
+    pack(f, 1, 1200, bytes);
+    CHECK(led[1] == 255 && led[0] > 205 && led[0] < 218 && led[2] == 0);
+    const float vivid = (float)led[1] / led[0];
+    pack(f, 0.3f, 1200, bytes);
+    CHECK(led[1] < 120 && fabsf((float)led[1] / led[0] - vivid) < 0.03f);
+    f.text[COLS] = from_srgb(0xFFDCAE);                    // blanc chaud : du rouge et du vert completent la LED blanche
+    pack(f, 1, 1200, bytes);
+    CHECK(led[1] > led[0] && led[0] > 40 && led[2] == 0 && led[3] > 90);
+    f.text[COLS] = from_srgb(0xEEF4FF);                    // blanc froid : du bleu et du vert
+    pack(f, 1, 1200, bytes);
+    CHECK(led[1] == 0 && led[0] > 15 && led[2] > 15 && led[3] > 160);
     CHECK(from_srgb(0xFFFFFF).g == 1 && from_srgb(0x000000).r == 0 && fabsf(from_srgb(0x808080).b - 0.2159f) < 1e-3f);
 
     CHECK(read_supply(0, 0.05f) == Supply::none && read_supply(0.41f, 0) == Supply::usb);

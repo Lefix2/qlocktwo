@@ -1,29 +1,57 @@
 #include "output.hpp"
 
 namespace qlock {
+namespace {
 
-float pack(const Frame& frame, float brightness, float budget_ma, uint8_t (&out)[PIXELS * 3]) {
-    // Couleurs sRGB -> rapports cycliques des trois LED, d'apres leurs intensites et longueurs d'onde (fiche
-    // WS2812B-V6) : a commande egale, le blanc serait tres bleu. A verifier sur la premiere horloge.
-    static const float M[3][3] = {{0.568f, 0.391f, 0.041f}, {0.049f, 0.772f, 0.000f}, {0.003f, -0.003f, 0.281f}};
-    const auto duty = [&](const Rgb& c, int k) { return fmaxf(M[k][0] * c.r + M[k][1] * c.g + M[k][2] * c.b, 0) * PEAK * brightness; };
+struct Duty { float led[4]; };                              // LED rouge, verte, bleue et blanche : parts de la pleine puissance
+constexpr float MILLIAMPS[4] = {COLOR_MA, COLOR_MA, COLOR_MA, WHITE_MA};
+constexpr int PLACE[4] = {1, 0, 2, 3};                      // la chaine attend vert, rouge, bleu, blanc
+
+// Couleur sRGB -> quatre LED. La blanche donne tout ce qu'elle peut, les trois autres corrigent la teinte.
+Duty mix(const Rgb& c, float level) {
+    // Intensites et longueurs d'onde de la fiche SKC6812RGBW-NW, le blanc NEUTRAL de l'application tombant sur celui de la
+    // LED (4150 K). A verifier sur la premiere horloge.
+    static const float RGB[3][3] = {{1.388f, 0.803f, 0.092f}, {0.072f, 1.727f, 0.003f}, {0.010f, 0.043f, 0.590f}};
+    static const float WHITE[3] = {2.178f, 1.622f, 0.497f};                 // la LED blanche, comptee dans les trois couleurs
+    Duty d;
+    float white = 1e9f;
+    for (int k = 0; k < 3; k++) {
+        d.led[k] = fmaxf(RGB[k][0] * c.r + RGB[k][1] * c.g + RGB[k][2] * c.b, 0);
+        white = fminf(white, d.led[k] / WHITE[k]);
+    }
+    for (int k = 0; k < 3; k++) d.led[k] = fmaxf(d.led[k] - white * WHITE[k], 0) * level;
+    d.led[3] = white * level;
+    return d;
+}
+
+float current(const Duty& d) {
+    float ma = 0;
+    for (int k = 0; k < 4; k++) ma += d.led[k] * MILLIAMPS[k];
+    return ma;
+}
+
+}  // namespace
+
+float pack(const Frame& frame, float brightness, float budget_ma, uint8_t (&out)[PIXELS * 4]) {
+    const float level = PEAK * brightness;
     float text = 0, glow = 0;
-    for (int i = 0; i < PIXELS; i++)
-        for (int k = 0; k < 3; k++) { text += duty(frame.text[i], k) * LED_MA; glow += duty(frame.glow[i], k) * LED_MA; }
+    for (int i = 0; i < PIXELS; i++) { text += current(mix(frame.text[i], level)); glow += current(mix(frame.glow[i], level)); }
     const float idle = LED_IDLE_MA * PIXELS, allowed = fmaxf(budget_ma - idle, 0);
     const float kt = text > allowed * (1 - frame.share) ? allowed * (1 - frame.share) / text : 1;
     const float rest = allowed - text * kt, kg = glow > rest ? rest / glow : 1;
     const float round = kt < 1 || kg < 1 ? 0 : 0.5f;       // a la limite, on arrondit vers le bas
     float drawn = 0;
     for (int i = 0; i < PIXELS; i++) {
-        uint8_t* grb = out + 3 * LED_ORDER[i];
-        for (int k = 0; k < 3; k++) {
-            const uint8_t byte = (uint8_t)(clamp01(duty(frame.text[i], k) * kt + duty(frame.glow[i], k) * kg) * 255 + round);
-            grb[k == 0 ? 1 : k == 1 ? 0 : 2] = byte;
-            drawn += (float)byte;
+        const Duty t = mix(frame.text[i], level), g = mix(frame.glow[i], level);
+        float led[4], most = 1;
+        for (int k = 0; k < 4; k++) { led[k] = t.led[k] * kt + g.led[k] * kg; most = fmaxf(most, led[k]); }
+        for (int k = 0; k < 4; k++) {
+            const uint8_t byte = (uint8_t)(led[k] / most * 255 + round);    // trop vive, une couleur s'assombrit sans changer de teinte
+            out[4 * LED_ORDER[i] + PLACE[k]] = byte;
+            drawn += (float)byte * MILLIAMPS[k];
         }
     }
-    return idle + drawn * (LED_MA / 255);
+    return idle + drawn / 255;
 }
 
 Supply read_supply(float cc1_v, float cc2_v) {              // seuils de la norme USB-C, cote appareil

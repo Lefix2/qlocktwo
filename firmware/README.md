@@ -27,8 +27,8 @@ Le programme livré contient ESP-IDF, sous licence Apache 2.0, et les logiciels 
 [sa page de licences](https://docs.espressif.com/projects/esp-idf/en/v5.5.7/esp32s3/COPYRIGHT.html).
 
 Sous Windows, le Docker de WSL convient. L'émulateur ne vérifie ni la radio, ni les LED, ni les mesures : sur la première
-horloge, contrôler la teinte du blanc (matrice de `output.cpp`), le courant réel, la portée derrière la façade et la
-luminosité automatique.
+horloge, contrôler les teintes (matrice de `output.cpp`), le courant réel, la portée derrière la façade et la luminosité
+automatique.
 
 ## Ajouter une langue
 
@@ -42,8 +42,8 @@ luminosité automatique.
 
 | Fonction | Broche | Remarque |
 |---|---|---|
-| Données des 114 LED | IO1 | SPI et DMA à 3,2 MHz : quatre bits du bus font un bit de WS2812B. Sortie en faible courant, la piste fait 50 cm jusqu'au tampon 74AHCT1G125 |
-| Retour de fin de chaîne | IO40 | l'image porte une LED de trop, dont les 24 bits doivent ressortir ici |
+| Données des 114 LED | IO1 | SPI et DMA à 6,15 MHz : un octet du bus fait un bit de SKC6812RGBW. Sortie en faible courant, la piste fait 50 cm jusqu'au tampon 74AHCT1G125 |
+| Retour de fin de chaîne | IO40 | l'image porte une LED de trop, dont les 32 bits doivent ressortir ici |
 | Rail 5 V des LED | IO8 | TPS22965, actif à l'état haut ; 10 ms avant tout signal sur IO1 |
 | Boutons ☼ / 1 / 5 / 60 | IO6 / IO5 / IO4 / IO2 | actifs à l'état bas, tirage 10 kΩ + 100 nF |
 | I2C SDA / SCL | IO47 / IO48 | RV-3032-C7 (0x51), VEML7700 (0x10), tirages 4,7 kΩ |
@@ -56,6 +56,7 @@ luminosité automatique.
 
 ## Règles
 
+- **Teintes.** La LED blanche donne tout ce qu'elle peut ; le rouge, le vert et le bleu corrigent sa teinte.
 - **Courant.** Les LED prennent au plus 330, 1200 ou 2400 mA selon l'annonce du chargeur, et moins si le +5 V fléchit.
   Quand la limite est atteinte, l'animation s'assombrit avant l'heure.
 - **Heure.** Internet, à défaut le téléphone, à défaut les boutons. La puce RV-3032 la garde pendant les coupures.
@@ -82,7 +83,7 @@ par code. Une ligne refusée fait refuser l'écriture entière.
 |---|---|
 | `name`, `lang` | nom de l'horloge (24 octets), code de la langue |
 | `intro` | « IL EST » : `always`, ou `halves` pour les heures pleines et les demies |
-| `color` | couleur sRGB, six chiffres hexadécimaux |
+| `color` | couleur sRGB, six chiffres hexadécimaux ; `fff3e2` n'allume que la LED blanche |
 | `bright` | luminosité de 1 à 100, ou 0 pour automatique |
 | `low`, `high`, `day` | en automatique : luminosité dans le noir et en plein jour, lumière du plein jour en lux |
 | `show`, `level` | animations `off`, `brief` ou `always`, et leur intensité de 10 à 100 |

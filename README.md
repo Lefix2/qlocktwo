@@ -8,7 +8,7 @@ PMMA ou en métal aux lettres découpées au laser, en français, en allemand ou
 
 ![L'horloge au mur](site/src/assets/apercu.jpg)
 
-Révision 2.15 : conception terminée et contrôlée, programme essayé sur émulateur, premier exemplaire à fabriquer.
+Révision 2.16 : conception terminée et contrôlée, programme essayé sur émulateur, premier exemplaire à fabriquer.
 
 | Où | Quoi |
 |---|---|
